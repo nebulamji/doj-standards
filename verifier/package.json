@@ -1,0 +1,11 @@
+{
+  "name": "doj-control-epoch-verifier",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Independent JavaScript implementation of Department of Jazz Standard No. 1 (Control Epochs), with test vectors.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "dependencies": { "viem": "2.57.8" },
+  "license": "MIT"
+}

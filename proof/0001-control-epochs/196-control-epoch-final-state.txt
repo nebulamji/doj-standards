@@ -1,0 +1,1 @@
+{"childEpoch":"3","parentEpoch":"6","parentOwner":"0x55eacD1b105841ea7E2e35006268875Aa11bDE25","control":{"root":"0x55eacD1b105841ea7E2e35006268875Aa11bDE25","fingerprint":"0x0368de2a3e1cc685d880d63b7a0e16aac759331e54d6a3a18e384fcd1ea5a91c","depth":1,"guarded":true},"acceptedUnderCurrent":"0","acceptedUnder":{"fp-step9":"1"},"walletBalance":"1200000000000000"}

@@ -1,0 +1,9 @@
+# prediction 11: anvil fork of Ethereum mainnet at block 26379823; resolver deployed only inside the fork (0x42eD…5ABB); nothing sent to mainnet
+35000 MATCH 0x00ce30Dd328c2be7e133b3279Ba80334b7083203 0x2269bcede0523f7910a5ec72c179306a3b3ba73a9b3e04857cb2a008ac8bd913 0 false | sol 0x2269bcede0523f7910a5ec72c179306a3b3ba73a9b3e04857cb2a008ac8bd913
+40000 MATCH 0x66cA036cDf58aeF01d929C3f4a8C015d651ff016 0xf03e62c6ee45b20ee57b9be2ff8f262582bc4b667a0bf86684acbd7914b1db32 0 false | sol 0xf03e62c6ee45b20ee57b9be2ff8f262582bc4b667a0bf86684acbd7914b1db32
+45000 MATCH 0xfc5da6c393285D7937e9B4F9ECd5a8f23F7005d7 0x80a8d62fdccd188b4c450c349eb1c9b1a744bbbe395fc678cc177ac7c7fcae6a 0 false | sol 0x80a8d62fdccd188b4c450c349eb1c9b1a744bbbe395fc678cc177ac7c7fcae6a
+# forge fork test against live mainnet state
+[PASS] test_fork_thirdPartyAgents_resolveToTheirHolder_andReportUnguarded() (gas: 128271)
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 10.56s (9.88s CPU time)
+# census: 150 random agent ids in 30000-56000 through the same JS implementation
+{"sampled":150,"bound":92,"guarded":0,"nested":0,"contractRoot":24,"safeRoot":0,"errors":1,"collections":{"0xED346CEF754407662144336Fd2835d3600168d1f":60,"0x9Eb6E2025B64f340691e424b7fe7022fFDE12438":13,"0x0000eC93127BAA929E58E97dd0095A2BFb38ec1D":6,"0xC1a136f2bFcB2f92f582522e868c832978F96782":5,"0xbc48fD45aAaf6549293056606397D351a100b222":1,"0xce7a61D155623f5Eb867a322100a5a6e2C917311":4,"0xC9dB842893023F5eEa61BEd1023CD3710DCDf734":1,"0x3512BA948a032B00952cc6bA43Bc013B4Fcf7ebc":1}}

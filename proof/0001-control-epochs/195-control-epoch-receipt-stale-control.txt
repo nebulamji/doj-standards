@@ -1,0 +1,1 @@
+{"digest":"d2","evaluator":"0xf4DDAb4aD61AB96ca6361326FDe48a567Da6f81f","sibling":false,"control":"0x526a35cfd4a8928516870d7f6be244a71ecbe94e5cea3e43387e3299c54a40f7","tx":"0x46d45fc9e713ceb631d06120b476e128e929bb0990ee2415834f738ae1972e55","block":"12100112","status":"reverted","gasUsed":"63681","refused":"ControlChanged"}

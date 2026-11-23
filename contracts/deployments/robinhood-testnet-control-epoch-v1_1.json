@@ -1,0 +1,45 @@
+{
+ "chainId": 46630,
+ "deployer": "0x03561c2E830f2f638AeF4D875d20a840C6B68ff8",
+ "genesis": "0xd76E48bEEF4Be0c27B2b9B6b5E4DA825C2189601",
+ "resolverV1": {
+  "address": "0x94ae1962aa3350708aec733a342125872260e59c",
+  "tx": "0xfcf4f4c42241e02a903c4bd2ac9f528c992d76489fda089ef8e81d2fb80d06a2",
+  "block": "152119525",
+  "gasUsed": "1316649",
+  "runtimeCodehash": "0x8e26495403084eb8b11bd08fc7540c722bf8dfa7b8b00b9f57a0fcd58d6e7181"
+ },
+ "resolverV1_1": {
+  "address": "0x3c006da30398860496fa4dbf7c29381549370316",
+  "tx": "0x8a0f73951155581214d24c1f3f0ce2c67ed9238599c0ca0d4d7588bdd12d0461",
+  "block": "152119536",
+  "gasUsed": "1362968",
+  "runtimeCodehash": "0xc21824a6b0eeb3f267fa470899d0ea7f6a709de900acb0f0be6bb1b530a18d1b"
+ },
+ "spendGrantV2": {
+  "address": "0x545974bf4a6e08de8ad8144394910d58215a8e16",
+  "tx": "0x1ed0f16c75a80e172a243ea571d4473bf7223066f05e71af50568941224c4b59",
+  "block": "152119549",
+  "gasUsed": "1681169",
+  "runtimeCodehash": "0x6176659b2b2f5ddae565f00eb34a920e1df479fa2726b9245539dd6756528e89"
+ },
+ "testJazz": {
+  "address": "0xbfa410fc211babc025d935af270dae72ce841018",
+  "tx": "0x234c034665f859881593336ee18cd89d22f72ec313731ff516323a7dac48fcf3",
+  "block": "152119558",
+  "gasUsed": "1087090",
+  "runtimeCodehash": "0x35e52d659ce36ed8a9e8b49d3c780b1f64aadd9a75cc3905ab30f9f14f24fb48"
+ },
+ "config": {
+  "accountRegistry": "0x000000006551c19487814612e58FE06813775758",
+  "implementations": [
+   "0x41C8f39463A868d3A88af00cd0fe7102F30E44eC"
+  ],
+  "agentRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+  "binder": null,
+  "epochSources": [
+   "0xd76E48bEEF4Be0c27B2b9B6b5E4DA825C2189601"
+  ]
+ },
+ "note": "Prem's Adapter is not on 46630, so binder is zero and fingerprints carry no bindingHashOf."
+}

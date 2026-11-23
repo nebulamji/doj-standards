@@ -1,0 +1,35 @@
+{
+ "chainId": 11155111,
+ "deployer": "0x55eacD1b105841ea7E2e35006268875Aa11bDE25",
+ "resolver": {
+  "address": "0xa590ccde61db24b8610f8a3c83abf0945b1923d2",
+  "tx": "0x88e71105eb52eace50d6ea92d57aec960dceba1dea8ef1c7d1a30d9346d0c7bb",
+  "block": "12100028",
+  "gasUsed": "9149563",
+  "runtimeCodehash": "0x31fb7033c4702014a9abdff2c450550209e5d288302babf5c8b610a62e2ad8cc"
+ },
+ "spendGrantV2": {
+  "address": "0xf9a30c899398ed0a4f355d6d7d86ec55118facfd",
+  "tx": "0x5eaee221fa36365bc93f3261f8f6c8b072e5d009ea7f5420bfbcb7a85faab073",
+  "block": "12100029",
+  "gasUsed": "11717877",
+  "runtimeCodehash": "0x0acd213f706a89218675361bc7390b0cae445e9720b05a6fc401959d584e5e44"
+ },
+ "controlReceipts": {
+  "address": "0x8e9fed8cce431b0d36f3bee5b54424a720d97541",
+  "tx": "0xb774ac575b54bde70ccee955a7968f9dcb8e512f93f48499d0deb9e31ac55936",
+  "block": "12100031",
+  "gasUsed": "7584018",
+  "runtimeCodehash": "0xf477171d52b0619446cb6e4979ad21c39b903d614e59687a91ff98b6a56f3882"
+ },
+ "config": {
+  "accountRegistry": "0x000000006551c19487814612e58FE06813775758",
+  "implementations": [
+   "0x41C8f39463A868d3A88af00cd0fe7102F30E44eC"
+  ],
+  "agentRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+  "binder": "0x7621630cB63a73a194f45A3E6801B8C6A7eC2f92"
+ },
+ "spendGrantV1": "0x6AB538c47E4a995bda5eEA0b9540a3C7685128cF",
+ "ridaEmployeeV2": "0x5151ba2f20446ab7Bb93dBdE8D165B4c54f3c6fa"
+}

@@ -1,0 +1,20 @@
+{
+ "chainId": 11155111,
+ "deployer": "0xd4E2717ee820e4aC32Ba61Ea69449e25d6cFB901",
+ "acp": {
+  "address": "0xa63e8352edfa5752f91f0482c006395d8af19cce",
+  "tx": "0x25ec1f4608a91867fac45eb9ac41dbd2da9a2f81833fb288dfc1523e9e6fe049",
+  "block": "12100688",
+  "gasUsed": "9137948",
+  "runtimeCodehash": "0x7e7f8802f5fd142789baf9d6435bdf9b3cdfd3b3961d4eaa567e6c6b5d977e56"
+ },
+ "hook": {
+  "address": "0x7bc87fcd6f39dff853c9580e482c5f9dae3e649a",
+  "tx": "0xbcec72ce9d911a2ee0531fae311d5b5428557abc98929c6296af390ce76031ba",
+  "block": "12100689",
+  "gasUsed": "6745154",
+  "runtimeCodehash": "0x8dda371486e8211d415930b9273a897f493a6a5145c79c3ee85836f9944115d0"
+ },
+ "paymentToken": "0x9A7A688bC548E817DA602D7Af8aB694fB6d9Eea3",
+ "resolver": "0xa590ccde61db24b8610f8a3c83abf0945b1923d2"
+}

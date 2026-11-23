@@ -1,0 +1,222 @@
+{
+ "standard": "Department of Jazz Standard No. 1 (control epochs)",
+ "note": "Each result is reproducible with src/control-epoch.mjs at the stated block, and offline with sealPath().",
+ "vectors": [
+  {
+   "name": "mainnet agent 35000 (third-party, Adapter-bound)",
+   "chainId": 1,
+   "blockNumber": 26379823,
+   "kind": "agent",
+   "agentId": "35000",
+   "config": {
+    "accountRegistry": "0x000000006551c19487814612e58FE06813775758",
+    "implementations": [
+     "0x41C8f39463A868d3A88af00cd0fe7102F30E44eC"
+    ],
+    "agentRegistry": "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+    "binder": "0xde152AfB7db5373F34876E1499fbD893A82dD336"
+   },
+   "result": {
+    "root": "0x00ce30Dd328c2be7e133b3279Ba80334b7083203",
+    "fingerprint": "0x2269bcede0523f7910a5ec72c179306a3b3ba73a9b3e04857cb2a008ac8bd913",
+    "depth": 0,
+    "guarded": false,
+    "start": "0xf3c6d6735be57f4caa9c7cd0b2d6b54ad4220928d2eb7d95f9ed68f3d4461f42",
+    "path": [
+     {
+      "token": "0xC1a136f2bFcB2f92f582522e868c832978F96782",
+      "tokenId": "284",
+      "epoch": "0",
+      "guarded": false
+     }
+    ],
+    "rootCode": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "safeSet": "0x0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "name": "mainnet agent 40000 (third-party, Adapter-bound)",
+   "chainId": 1,
+   "blockNumber": 26379823,
+   "kind": "agent",
+   "agentId": "40000",
+   "config": {
+    "accountRegistry": "0x000000006551c19487814612e58FE06813775758",
+    "implementations": [
+     "0x41C8f39463A868d3A88af00cd0fe7102F30E44eC"
+    ],
+    "agentRegistry": "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+    "binder": "0xde152AfB7db5373F34876E1499fbD893A82dD336"
+   },
+   "result": {
+    "root": "0x66cA036cDf58aeF01d929C3f4a8C015d651ff016",
+    "fingerprint": "0xf03e62c6ee45b20ee57b9be2ff8f262582bc4b667a0bf86684acbd7914b1db32",
+    "depth": 0,
+    "guarded": false,
+    "start": "0x0f34bc01e8848d575a0b1e9e950047c0ac3d5e9347d8794832771aca93ba36e1",
+    "path": [
+     {
+      "token": "0xED346CEF754407662144336Fd2835d3600168d1f",
+      "tokenId": "3062",
+      "epoch": "0",
+      "guarded": false
+     }
+    ],
+    "rootCode": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "safeSet": "0x0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "name": "mainnet agent 45000 (third-party, Adapter-bound)",
+   "chainId": 1,
+   "blockNumber": 26379823,
+   "kind": "agent",
+   "agentId": "45000",
+   "config": {
+    "accountRegistry": "0x000000006551c19487814612e58FE06813775758",
+    "implementations": [
+     "0x41C8f39463A868d3A88af00cd0fe7102F30E44eC"
+    ],
+    "agentRegistry": "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+    "binder": "0xde152AfB7db5373F34876E1499fbD893A82dD336"
+   },
+   "result": {
+    "root": "0xfc5da6c393285D7937e9B4F9ECd5a8f23F7005d7",
+    "fingerprint": "0x80a8d62fdccd188b4c450c349eb1c9b1a744bbbe395fc678cc177ac7c7fcae6a",
+    "depth": 0,
+    "guarded": false,
+    "start": "0x77200a4e8a5970152a215abb3410c06bae37e77d2dd0569cf192781253c19f22",
+    "path": [
+     {
+      "token": "0xED346CEF754407662144336Fd2835d3600168d1f",
+      "tokenId": "8057",
+      "epoch": "0",
+      "guarded": false
+     }
+    ],
+    "rootCode": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "safeSet": "0x0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "name": "sepolia RidaEmployeeV2 #5 inside #4's account, before the parent moved",
+   "chainId": 11155111,
+   "blockNumber": "12100062",
+   "kind": "token",
+   "token": "0x5151ba2f20446ab7Bb93dBdE8D165B4c54f3c6fa",
+   "tokenId": 5,
+   "config": {
+    "accountRegistry": "0x000000006551c19487814612e58FE06813775758",
+    "implementations": [
+     "0x41C8f39463A868d3A88af00cd0fe7102F30E44eC"
+    ],
+    "agentRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "binder": "0x7621630cB63a73a194f45A3E6801B8C6A7eC2f92"
+   },
+   "result": {
+    "root": "0x55eacD1b105841ea7E2e35006268875Aa11bDE25",
+    "fingerprint": "0x940980a1526cb24f4b9539707799b9491605b6ef77d51092369f616808dec8f4",
+    "depth": 1,
+    "guarded": true,
+    "start": "0x7ef6dfe1f1fceea968a389a2936554537d31017e132945b3a1e66de1ac4898e1",
+    "path": [
+     {
+      "token": "0x5151ba2f20446ab7Bb93dBdE8D165B4c54f3c6fa",
+      "tokenId": "5",
+      "epoch": "3",
+      "guarded": true
+     },
+     {
+      "account": "0x35508E3CA82F62f5D7D67032177Ba9f4e916B701",
+      "token": "0x5151ba2f20446ab7Bb93dBdE8D165B4c54f3c6fa",
+      "tokenId": "4",
+      "epoch": "2",
+      "guarded": true
+     }
+    ],
+    "rootCode": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "safeSet": "0x0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "name": "sepolia RidaEmployeeV2 #5 inside #4's account, after one parent round trip",
+   "chainId": 11155111,
+   "blockNumber": "12100085",
+   "kind": "token",
+   "token": "0x5151ba2f20446ab7Bb93dBdE8D165B4c54f3c6fa",
+   "tokenId": 5,
+   "config": {
+    "accountRegistry": "0x000000006551c19487814612e58FE06813775758",
+    "implementations": [
+     "0x41C8f39463A868d3A88af00cd0fe7102F30E44eC"
+    ],
+    "agentRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "binder": "0x7621630cB63a73a194f45A3E6801B8C6A7eC2f92"
+   },
+   "result": {
+    "root": "0x55eacD1b105841ea7E2e35006268875Aa11bDE25",
+    "fingerprint": "0x526a35cfd4a8928516870d7f6be244a71ecbe94e5cea3e43387e3299c54a40f7",
+    "depth": 1,
+    "guarded": true,
+    "start": "0x7ef6dfe1f1fceea968a389a2936554537d31017e132945b3a1e66de1ac4898e1",
+    "path": [
+     {
+      "token": "0x5151ba2f20446ab7Bb93dBdE8D165B4c54f3c6fa",
+      "tokenId": "5",
+      "epoch": "3",
+      "guarded": true
+     },
+     {
+      "account": "0x35508E3CA82F62f5D7D67032177Ba9f4e916B701",
+      "token": "0x5151ba2f20446ab7Bb93dBdE8D165B4c54f3c6fa",
+      "tokenId": "4",
+      "epoch": "4",
+      "guarded": true
+     }
+    ],
+    "rootCode": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "safeSet": "0x0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  },
+  {
+   "name": "sepolia RidaEmployeeV2 #5 inside #4's account, after two parent round trips",
+   "chainId": 11155111,
+   "blockNumber": "12100110",
+   "kind": "token",
+   "token": "0x5151ba2f20446ab7Bb93dBdE8D165B4c54f3c6fa",
+   "tokenId": 5,
+   "config": {
+    "accountRegistry": "0x000000006551c19487814612e58FE06813775758",
+    "implementations": [
+     "0x41C8f39463A868d3A88af00cd0fe7102F30E44eC"
+    ],
+    "agentRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "binder": "0x7621630cB63a73a194f45A3E6801B8C6A7eC2f92"
+   },
+   "result": {
+    "root": "0x55eacD1b105841ea7E2e35006268875Aa11bDE25",
+    "fingerprint": "0x0368de2a3e1cc685d880d63b7a0e16aac759331e54d6a3a18e384fcd1ea5a91c",
+    "depth": 1,
+    "guarded": true,
+    "start": "0x7ef6dfe1f1fceea968a389a2936554537d31017e132945b3a1e66de1ac4898e1",
+    "path": [
+     {
+      "token": "0x5151ba2f20446ab7Bb93dBdE8D165B4c54f3c6fa",
+      "tokenId": "5",
+      "epoch": "3",
+      "guarded": true
+     },
+     {
+      "account": "0x35508E3CA82F62f5D7D67032177Ba9f4e916B701",
+      "token": "0x5151ba2f20446ab7Bb93dBdE8D165B4c54f3c6fa",
+      "tokenId": "4",
+      "epoch": "6",
+      "guarded": true
+     }
+    ],
+    "rootCode": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "safeSet": "0x0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  }
+ ]
+}

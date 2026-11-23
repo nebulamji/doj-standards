@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
+import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
+import {IControlEpoch} from "./interfaces/IControlEpoch.sol";
+import {IOwnershipEpoch} from "./interfaces/IOwnershipEpoch.sol";
+import {IERC8217Bindings} from "./interfaces/IERC8217Bindings.sol";
+
+/// @notice The ERC-6551 registry's address derivation.
+interface IERC6551AccountRegistry {
+    function account(address implementation, bytes32 salt, uint256 chainId, address tokenContract, uint256 tokenId)
+        external
+        view
+        returns (address);
+}
+
+/// @notice ERC-5008 (NFT Nonce): a per-token nonce that changes on every transfer. ERC-165 id 0xce03fdab.
+interface IERC5008 {
+    function nonce(uint256 tokenId) external view returns (uint256);
+}
+
+/// @title ControlEpochResolver (Department of Jazz Standard No. 1, reference implementation)
+/// @notice Resolves who controls a token through any depth of ERC-6551 accounts, and commits to that whole control
+/// path in one fingerprint. See IControlEpoch.
+/// @dev Stateless after construction, no owner, no upgrade path. It walks only through accounts that the configured
+/// ERC-6551 registry derives for an implementation on the constructor's allowlist, on this chain; any other contract
+/// is treated as an opaque root. An opaque account-shaped root makes the result unguarded, because its control lives
+/// somewhere this resolver cannot see.
+contract ControlEpochResolver is IControlEpoch, IERC165 {
+    bytes32 public constant TAG = keccak256("DoJ.ControlEpoch.v1");
+    bytes32 public constant AGENT_TAG = keccak256("DoJ.ControlEpoch.Agent.v1");
+    bytes4 public constant ERC5008_ID = 0xce03fdab;
+    uint256 public constant MAX_DEPTH = 8;
+
+    /// ERC-6551 account runtime code: ERC-1167 header, implementation, ERC-1167 footer, then salt, chainId,
+    /// tokenContract and tokenId as 32-byte words. 173 bytes.
+    uint256 internal constant ACCOUNT_CODE_LENGTH = 173;
+    bytes10 internal constant PROXY_HEADER = 0x363d3d373d3d3d363d73;
+    bytes15 internal constant PROXY_FOOTER = 0x5af43d82803e903d91602b57fd5bf3;
+
+    IERC6551AccountRegistry public immutable accountRegistry;
+    address public immutable agentRegistry;
+    address public immutable binder;
+    mapping(address implementation => bool) public walkable;
+
+    error TooDeep();
+    error UnsupportedBinding();
+
+    /// @param accountRegistry_ The ERC-6551 registry (canonical: 0x000000006551c19487814612e58FE06813775758).
+    /// @param implementations Account implementations whose control follows the ERC-6551 owner (for example
+    /// Tokenbound AccountV3). Fixed forever.
+    /// @param agentRegistry_ The ERC-8004 identity registry, or zero.
+    /// @param binder_ The ERC-8217 binding contract (the Adapter) agents are parked in, or zero.
+    constructor(address accountRegistry_, address[] memory implementations, address agentRegistry_, address binder_) {
+        accountRegistry = IERC6551AccountRegistry(accountRegistry_);
+        for (uint256 i; i < implementations.length; ++i) {
+            walkable[implementations[i]] = true;
+        }
+        agentRegistry = agentRegistry_;
+        binder = binder_;
+    }
+
+    function supportsInterface(bytes4 interfaceId) external pure returns (bool) {
+        return interfaceId == type(IControlEpoch).interfaceId || interfaceId == type(IERC165).interfaceId;
+    }
+
+    /// @inheritdoc IControlEpoch
+    function controlOf(address token, uint256 tokenId) public view returns (Control memory) {
+        return _control(keccak256(abi.encode(TAG, block.chainid)), token, tokenId);
+    }
+
+    /// @inheritdoc IControlEpoch
+    function controlOfAgent(uint256 agentId) external view returns (Control memory) {
+        if (binder != address(0) && IERC721(agentRegistry).ownerOf(agentId) == binder) {
+            IERC8217Bindings.Binding memory b = IERC8217Bindings(binder).bindingOf(agentId);
+            if (b.standard != IERC8217Bindings.Standard.ERC721) revert UnsupportedBinding();
+            bytes32 start = keccak256(
+                abi.encode(
+                    AGENT_TAG, block.chainid, agentRegistry, agentId, binder, IERC8217Bindings(binder).bindingHashOf(agentId)
+                )
+            );
+            return _control(start, b.boundAddress, b.tokenId);
+        }
+        return controlOf(agentRegistry, agentId);
+    }
+
+    /// @inheritdoc IControlEpoch
+    function rootOf(address account) public view returns (address root) {
+        root = account;
+        for (uint256 depth;;) {
+            (bool ok, address t, uint256 id) = _accountToken(root);
+            if (!ok) return root;
+            if (++depth > MAX_DEPTH) revert TooDeep();
+            root = IERC721(t).ownerOf(id);
+        }
+    }
+
+    /// @inheritdoc IControlEpoch
+    function independent(address evaluator, address token, uint256 tokenId) external view returns (bool) {
+        address[] memory a = _controllers(controlOf(token, tokenId).root);
+        address[] memory b = _controllers(rootOf(evaluator));
+        for (uint256 i; i < a.length; ++i) {
+            for (uint256 j; j < b.length; ++j) {
+                if (a[i] == b[j]) return false;
+            }
+        }
+        return true;
+    }
+
+    function _control(bytes32 h, address token, uint256 tokenId) internal view returns (Control memory c) {
+        (uint256 epoch, bool guarded) = _epochOf(token, tokenId);
+        h = keccak256(abi.encode(h, token, tokenId, epoch, guarded));
+        address owner = IERC721(token).ownerOf(tokenId);
+        uint8 depth;
+        while (true) {
+            (bool ok, address t, uint256 id) = _accountToken(owner);
+            if (!ok) break;
+            if (++depth > MAX_DEPTH) revert TooDeep();
+            (uint256 e, bool g) = _epochOf(t, id);
+            h = keccak256(abi.encode(h, owner, t, id, e, g));
+            guarded = guarded && g;
+            owner = IERC721(t).ownerOf(id);
+        }
+        c.root = owner;
+        c.depth = depth;
+        c.guarded = guarded && !_accountShaped(owner);
+        c.fingerprint = keccak256(abi.encode(h, owner, _codeOf(owner), _safeSet(owner)));
+    }
+
+    /// @dev A token's ownership epoch: IOwnershipEpoch first, then ERC-5008. Neither declared means unguarded.
+    function _epochOf(address token, uint256 tokenId) internal view returns (uint256, bool) {
+        if (_supports(token, type(IOwnershipEpoch).interfaceId)) {
+            return (IOwnershipEpoch(token).ownershipEpoch(tokenId), true);
+        }
+        if (_supports(token, ERC5008_ID)) return (IERC5008(token).nonce(tokenId), true);
+        return (0, false);
+    }
+
+    function _supports(address target, bytes4 id) internal view returns (bool) {
+        if (target.code.length == 0) return false;
+        (bool ok, bytes memory ret) =
+            target.staticcall{gas: 30_000}(abi.encodeCall(IERC165.supportsInterface, (id)));
+        return ok && ret.length >= 32 && abi.decode(ret, (bool));
+    }
+
+    /// @dev The token behind `a` when `a` is a walkable ERC-6551 account on this chain: its code is the ERC-6551
+    /// layout, its implementation is allowlisted, and the registry derives exactly this address for it.
+    function _accountToken(address a) internal view returns (bool ok, address tokenContract, uint256 tokenId) {
+        (bool shaped, address impl, bytes32 salt, uint256 chainId, address t, uint256 id) = _readAccount(a);
+        if (!shaped || !walkable[impl] || chainId != block.chainid) return (false, address(0), 0);
+        if (accountRegistry.account(impl, salt, chainId, t, id) != a) return (false, address(0), 0);
+        return (true, t, id);
+    }
+
+    function _accountShaped(address a) internal view returns (bool shaped) {
+        (shaped,,,,,) = _readAccount(a);
+    }
+
+    function _readAccount(address a)
+        internal
+        view
+        returns (bool shaped, address impl, bytes32 salt, uint256 chainId, address t, uint256 id)
+    {
+        if (a.code.length != ACCOUNT_CODE_LENGTH) return (false, address(0), 0, 0, address(0), 0);
+        bytes memory code = new bytes(ACCOUNT_CODE_LENGTH);
+        bytes32 w0;
+        bytes32 w30;
+        uint256 tokenWord;
+        assembly {
+            extcodecopy(a, add(code, 32), 0, ACCOUNT_CODE_LENGTH)
+            w0 := mload(add(code, 32))
+            impl := shr(96, mload(add(code, 42)))
+            w30 := mload(add(code, 62))
+            salt := mload(add(code, 77))
+            chainId := mload(add(code, 109))
+            tokenWord := mload(add(code, 141))
+            id := mload(add(code, 173))
+        }
+        if (bytes10(w0) != PROXY_HEADER || bytes15(w30) != PROXY_FOOTER || tokenWord >> 160 != 0) {
+            return (false, address(0), 0, 0, address(0), 0);
+        }
+        return (true, impl, salt, chainId, address(uint160(tokenWord)), id);
+    }
+
+    /// @dev The root's code commitment: zero for an address without code (so balance and nonce never matter),
+    /// otherwise its code hash, which changes with an EIP-7702 re-delegation.
+    function _codeOf(address root) internal view returns (bytes32) {
+        return root.code.length == 0 ? bytes32(0) : root.codehash;
+    }
+
+    /// @dev When the root answers Safe's `getThreshold()` and `getOwners()`, a commitment to both, so a signer
+    /// rotation is a change of control. Otherwise zero.
+    function _safeSet(address root) internal view returns (bytes32) {
+        (bool ok, uint256 threshold, address[] memory owners) = _safe(root);
+        return ok ? keccak256(abi.encode(threshold, owners)) : bytes32(0);
+    }
+
+    function _controllers(address root) internal view returns (address[] memory set) {
+        (bool ok,, address[] memory owners) = _safe(root);
+        set = new address[](ok ? owners.length + 1 : 1);
+        set[0] = root;
+        if (ok) {
+            for (uint256 i; i < owners.length; ++i) {
+                set[i + 1] = owners[i];
+            }
+        }
+    }
+
+    function _safe(address root) internal view returns (bool ok, uint256 threshold, address[] memory owners) {
+        if (root.code.length == 0) return (false, 0, owners);
+        (bool ok1, bytes memory r1) = root.staticcall{gas: 50_000}(abi.encodeWithSelector(0xe75235b8));
+        if (!ok1 || r1.length != 32) return (false, 0, owners);
+        (bool ok2, bytes memory r2) = root.staticcall{gas: 200_000}(abi.encodeWithSelector(0xa0e67e2b));
+        if (!ok2 || r2.length < 64) return (false, 0, owners);
+        threshold = abi.decode(r1, (uint256));
+        owners = abi.decode(r2, (address[]));
+        ok = owners.length != 0;
+    }
+}

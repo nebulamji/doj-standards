@@ -1,0 +1,2 @@
+{"grant":"g1","v":"1","quote":"q3","amount":"200000000000000","tx":"0xbf329b42c98c385eef1ea48d8a8c43f64816ca06b9795e818f299e09f247d357","block":"12100078","status":"reverted","gasUsed":"80523","refused":"BadHolderSignature","recipientDelta":"0"}
+{"grant":"g2","v":"2","quote":"q4","amount":"200000000000000","tx":"0x562e83646f9ae68713b2fb1db772b19252b8deda9a08479257f569f459186ae0","block":"12100081","status":"reverted","gasUsed":"82787","refused":"NotCurrentHolder","recipientDelta":"0"}

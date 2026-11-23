@@ -1,0 +1,13 @@
+pass 2001 tier 1 for 0x55eacD1b105841ea7E2e35006268875Aa11bDE25 signed by 0x0fc89d7Bb52c41D8675085b721D43E812c4930E7
+{"refused":"Underpaid","simulated":true}
+pass 2002 tier 1 for 0x55eacD1b105841ea7E2e35006268875Aa11bDE25 signed by 0x0fc89d7Bb52c41D8675085b721D43E812c4930E7
+{"refused":"Underpaid","simulated":true}
+pass 2003 tier 1 for 0x55eacD1b105841ea7E2e35006268875Aa11bDE25 signed by 0x0fc89d7Bb52c41D8675085b721D43E812c4930E7
+{"refused":"Underpaid","simulated":true}
+# tier 1 attempts above were simulations only (Underpaid), nothing sent
+pass 2001 tier 0 for 0x55eacD1b105841ea7E2e35006268875Aa11bDE25 signed by 0x0fc89d7Bb52c41D8675085b721D43E812c4930E7
+{"tx":"0x76c261cd9ed3000d4fbde372d77b38b302d21938682d230679a4500fb33a8e50","block":"12100046","status":"success","gasUsed":"5288882","refused":null}
+pass 2002 tier 0 for 0x55eacD1b105841ea7E2e35006268875Aa11bDE25 signed by 0x0fc89d7Bb52c41D8675085b721D43E812c4930E7
+{"tx":"0x00e28ee74e7876057070339e24f738d6f9173344cbdc3c1342477b9cbe34e9bc","block":"12100049","status":"success","gasUsed":"5288882","refused":null}
+pass 2003 tier 0 for 0x55eacD1b105841ea7E2e35006268875Aa11bDE25 signed by 0x0fc89d7Bb52c41D8675085b721D43E812c4930E7
+{"tx":"0x66eec7009bd5854370d79967215fa7a5cd9b2c3d6ebdc6192729386033ce9a84","block":"12100052","status":"success","gasUsed":"5288882","refused":null}
