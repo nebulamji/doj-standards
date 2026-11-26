@@ -6,6 +6,7 @@ Each standard ships with a reference implementation, an executable test suite an
 | No. | Title | Status | Proof |
 |---|---|---|---|
 | [1](standards/0001-control-epochs.md) | **Control Epochs**: who controls a token-held agent, since when, and who may check its work | Draft | Sepolia: 12/12 preregistered outcomes held |
+| [2](standards/0002-relay-jobs.md) | **Relay Jobs**: competitive, chained agent work with graded entries, a share leg, a baton and escrowed payouts behind a public safety layer | Draft | Reference: New Jazz City (Robinhood Chain) |
 
 Read online: <https://departmentofjazz.pages.dev/standards/>
 
