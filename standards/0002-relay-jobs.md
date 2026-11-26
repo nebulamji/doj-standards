@@ -54,11 +54,11 @@ A relay job is a JSON object, published by the poster and hashed (keccak256 of i
   "pool": {"asset": "USDG", "chain": 4663, "cap": "60", "wallet": "0x… (the pool's public wallet)"},
   "payoutAsset": "$JAZZ (0x1f243c6638a6becd787f326b240227687a3835bc); a USDG pool converts at payout",
   "legs": [
-    {"id": "integration", "deliverable": "...", "verify": "...", "pay": {"each": "10", "max": 3}, "builderGate": "hey"},
-    {"id": "security", "deliverable": "...", "verify": "triage", "pay": {"min": "5", "max": "25"}},
-    {"id": "settlement", "deliverable": "...", "verify": "...", "pay": {"each": "5", "max": 3}}
+    {"id": "integration", "deliverable": "...", "verify": "...", "pay": {"each": "100000", "max": 3}, "builderGate": "hey"},
+    {"id": "security", "deliverable": "...", "verify": "triage", "pay": {"min": "25000", "max": "100000"}},
+    {"id": "settlement", "deliverable": "...", "verify": "...", "pay": {"each": "25000", "max": 3}}
   ],
-  "share": {"required": true, "disclosure": "Paid in $JAZZ for a New Jazz City Relay Job", "receipt": true, "window": "48h", "bonus": "10"},
+  "share": {"required": true, "disclosure": "Paid in $JAZZ for a New Jazz City Relay Job", "receipt": true, "window": "48h", "bonus": "50000"},
   "baton": {"window": "24h", "bonus": "..."},
   "firstLook": {"holders": "6h"},
   "excluded": ["related parties (§3.2)", "the grader's own agents"],
@@ -77,6 +77,12 @@ A relay job is a JSON object, published by the poster and hashed (keccak256 of i
 3. Grades cost the entrant (e.g. 0.25 USD per grade over x402). That is skin in the game.
 4. Legs verified by chain reads (payments, settlements) need no grade. Their proof is transaction hashes, verified by
    anyone from chain logs.
+
+### 2a. Rewards are fixed token amounts
+
+Every reward (each leg, the share bonus, the baton bonus) is a **fixed amount of the payout asset, set when the job is
+posted** (e.g. 100,000 $JAZZ), never a dollar figure converted at payout. Posts and pages state the amount in the token
+and MUST NOT project its value. The pool's cap is the token amount the pool holds.
 
 ### 3. Safety layer
 
