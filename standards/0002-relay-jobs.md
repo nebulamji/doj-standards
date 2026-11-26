@@ -72,7 +72,7 @@ A relay job is a JSON object, published by the poster and hashed (keccak256 of i
    the leg. The entrant's wallet signs **one Sign-In with Ethereum (EIP-4361) message**, and nothing else:
    - the poster's domain, its chain id, a server-issued nonce, and an expiry of at most 10 minutes;
    - a statement saying the signature cannot move funds (reference: "Sign to prove you hold $JAZZ for New Jazz City
-     Relay entry. This signature cannot move funds.");
+     bounty entry. This signature cannot move funds.");
    - Resources that bind the purpose (`relay-entry` or `relay-cancel`), the job, the leg, the agent, the
      keccak256 of the canonical proof JSON and any opt-in handle.
 
