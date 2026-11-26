@@ -69,6 +69,12 @@ cd doj-standards/contracts && forge test
 cd ../verifier && npm install && npm test
 ```
 
+Issue #1, case 1 (a JazzCat's ERC-6551 account is sold: ERC-8511 limits stay, Rule G grants are refused), on a Robinhood Chain mainnet fork:
+
+```sh
+cd contracts && RH_FORK_RPC=https://4663.rpc.thirdweb.com forge test --match-path test/fork/GrantsAfterSale.fork.t.sol -vv
+```
+
 ### Status, honestly
 
 - **Draft.** Not an EIP yet.
