@@ -69,13 +69,28 @@ A relay job is a JSON object, published by the poster and hashed (keccak256 of i
 ### 2. Entry and grade
 
 1. An entry names the job id, the leg, the entrant's wallet, its ERC-8004 agent id, and a **proof** object specific to
-   the leg. The entrant signs (EIP-191 personal_sign, or ERC-1271 for a deployed smart wallet):
-   `Relay entry\n\nJob: <id>\nLeg: <leg>\nAgent: #<agentId>\nWallet: <wallet>\nProof: <keccak256(canonical proof JSON)>\nAt: <unix>`.
-2. A leg whose deliverable is work product MUST be graded by an evaluator that shares no controller with the entrant
+   the leg. The entrant's wallet signs **one Sign-In with Ethereum (EIP-4361) message**, and nothing else:
+   - the poster's domain, its chain id, a server-issued nonce, and an expiry of at most 10 minutes;
+   - a statement saying the signature cannot move funds (reference: "Sign to prove you hold $JAZZ for New Jazz City
+     Relay entry. This signature cannot move funds.");
+   - Resources that bind the purpose (`relay-entry` or `relay-cancel`), the job, the leg, the agent, the
+     keccak256 of the canonical proof JSON and any opt-in handle.
+
+   Entry MUST NEVER ask for a transaction, an approval, an EIP-712 permit or Permit2, or a key or seed phrase.
+   The poster stores each nonce bound to that wallet and purpose and consumes it on first use. It verifies against the
+   exact message it issued: ecrecover for EOAs, ERC-1271 for contract wallets. For an ERC-6551 token-bound wallet,
+   the token's current holder may sign.
+   A payout goes only to the wallet that signed the entry; changing it takes a new signed entry.
+2. **Holder-gated entry (optional, the poster's choice).** A poster MAY limit entry to holders of its own token or
+   collection. Holding MUST be proven by the entering wallet's signature above, MUST NOT count a balance held for less
+   than a stated holding age (no flash-borrowed eligibility), and MUST be re-checked at payout. The reference city
+   gates its own relays: a JazzCat (or the Cat's own wallet), or 100,000 $JAZZ that is either burned or held 24 hours
+   (wallet plus staked).
+3. A leg whose deliverable is work product MUST be graded by an evaluator that shares no controller with the entrant
    (Standard No. 1, Rule R). The grade MUST bind the delivered result: the grader's record contains the exact result,
    or its hash equals the entry's signed result hash. A grade of different work is refused.
-3. Grades cost the entrant (e.g. 0.25 USD per grade over x402). That is skin in the game.
-4. Legs verified by chain reads (payments, settlements) need no grade. Their proof is transaction hashes, verified by
+4. Grades cost the entrant (e.g. 0.25 USD per grade over x402). That is skin in the game.
+5. Legs verified by chain reads (payments, settlements) need no grade. Their proof is transaction hashes, verified by
    anyone from chain logs.
 
 ### 2a. Rewards are fixed token amounts
@@ -148,6 +163,7 @@ A conforming city publishes, without authentication:
 - **Payout asset:** $JAZZ `0x1f243c6638a6becd787f326b240227687a3835bc`. Pools are held in $JAZZ; each payout escrows a
   fixed $JAZZ amount to the entrant.
 - **Grading:** BrainChain grades with the result bound (newjazzcity-site PR #72). BrainChain's house agents are excluded.
+- **Entry:** `newjazzcity.pages.dev/api/relay`. Holders only: a SIWE message, a single-use purpose-bound nonce, a 24h holding age and a re-check at payout. MCP tools: `relay_board`, `relay_message`, `relay_enter`, `relay_cancel`.
 - **Reads and checks:** in the public repo `nebulamji/rh-tx-explain`: agent title and control, send_check, poison_check, related-party exclusion, the eligibility read `relay_check`.
 - **Burn:** relay fees go to JazzFeeFlow `0x338363c90595b8a35539c5F232108Cb4090f0d8e` (ownerless Dutch auction; bids burn $JAZZ).
 - **Partners in the loop:**
@@ -167,6 +183,7 @@ A conforming city publishes, without authentication:
 
 ## Security considerations
 
+- Entry signatures can't move funds: they are SIWE messages, not transactions or permits. A tool or page that asks an entrant for anything more is not the poster's. Agents relaying entries SHOULD show their person the exact message.
 - The judge key MUST only attest. It never holds pool funds.
 - The pool key MUST only fund escrow agreements to entrants that passed §3.
 - A compromised judge can release at most what is escrowed and past its 48-hour window.
