@@ -71,6 +71,28 @@ contract LookAlikeSingleton {
     }
 }
 
+/// A singleton with none of Safe's getters (Codex 11-28): a proxy over it keeps the allowlisted SafeProxy runtime, so
+/// its codehash is on the allowlist while getThreshold/getOwners revert. v1.2 must call it a Safe it can't read.
+contract NoGettersSingleton {
+    function nothing() external pure returns (uint256) { return 0; }
+}
+
+/// Answers getThreshold/getOwners like a Safe, then returns malformed data for the configuration reads (Codex 11-28):
+/// v1.2 must read it as unguarded, never revert.
+contract MalformedSafe {
+    function getThreshold() external pure returns (uint256) { return 1; }
+    function getOwners() external pure returns (address[] memory a) { a = new address[](1); a[0] = address(0xA11CE); }
+    function masterCopy() external pure returns (bytes32) { return bytes32(type(uint256).max); } // a dirty "address"
+    function getModulesPaginated(address, uint256) external pure returns (uint256, uint256, uint256) { return (0x40, 1, type(uint256).max); }
+    function getStorageAt(uint256, uint256) external pure returns (uint256, uint256, uint256, uint256) { return (32, 33, 0, 0); }
+}
+
+/// getOwners answers with a bad ABI offset (Codex 11-28): before v1.2's fix the decode reverted; now it is not read.
+contract BadOwnersOffset {
+    function getThreshold() external pure returns (uint256) { return 1; }
+    function getOwners() external pure returns (uint256, uint256, uint256) { return (0xFFFF, 1, uint256(uint160(address(0xA11CE)))); }
+}
+
 interface IProxyFactory130 {
     function createProxyWithNonce(address singleton, bytes memory initializer, uint256 saltNonce) external returns (address);
 }
@@ -226,5 +248,34 @@ contract SafeControlFork is Test {
         for (uint160 m = 1; m <= 65; ++m) { vm.prank(address(SAFE)); SAFE.enableModule(address(0x50000 + m)); }
         assertTrue(!v12.controlOf(address(token), 1).guarded, "65 modules: unguarded");
         assertTrue(!v12.independent(address(0xD00D), address(token), 1), "and independence fails closed");
+    }
+
+    /// Codex 11-28 P1: an allowlisted Safe proxy whose getters fail is a Safe v1.2 can't read (unguarded, never an
+    /// ordinary guarded root), and its controller set is never complete.
+    function test_v1_2_allowlistedProxyWithBrokenGetters_isUnguarded() public {
+        if (block.chainid != 4663) return;
+        address p = IProxyFactory130(0xa6B71E26C5e0845f74c812102Ca7114b6a896AB2).createProxyWithNonce(address(new NoGettersSingleton()), "", 4664);
+        assertEq(p.codehash, address(safe130).codehash, "the same allowlisted SafeProxy 1.3.0 runtime");
+        token.mint(p, 7);
+        IControlEpoch.Control memory c = v12.controlOf(address(token), 7);
+        assertEq(c.root, p);
+        assertFalse(c.guarded, "an allowlisted proxy whose getters fail is never guarded");
+        assertFalse(v12.independent(address(0xE7A1), address(token), 7), "its controller set is never complete");
+    }
+
+    /// Codex 11-28 P2: malformed configuration answers read as unguarded and never revert; a malformed getOwners is
+    /// "not a Safe" instead of a revert.
+    function test_v1_2_malformedSafeAnswers_readUnguarded_noRevert() public {
+        if (block.chainid != 4663) return;
+        address m = address(new MalformedSafe());
+        token.mint(m, 8);
+        IControlEpoch.Control memory c = v12.controlOf(address(token), 8);
+        assertEq(c.root, m);
+        assertFalse(c.guarded, "malformed masterCopy / modules / storage answers: unguarded");
+        assertFalse(v12.independent(address(0xE7A1), address(token), 8));
+        address b = address(new BadOwnersOffset());
+        token.mint(b, 9);
+        c = v12.controlOf(address(token), 9); // no revert
+        assertEq(c.root, b);
     }
 }

@@ -235,67 +235,81 @@ contract ControlEpochResolverV1_2 is IControlEpoch, IERC165 {
         return root.code.length == 0 ? bytes32(0) : root.codehash;
     }
 
-    /// @dev When the root answers Safe's `getThreshold()` and `getOwners()`: a commitment to the threshold, the owners,
-    /// the singleton (from the proxy's own masterCopy()), every enabled module, the transaction guard, the fallback
-    /// handler and the module guard. `readable` is false unless the proxy code and the singleton are allowlisted and every
-    /// part was read; the caller then makes the result unguarded. Not a Safe: zero and readable (v1.1's encoding).
+    /// @dev A Safe root's commitment: the threshold, the owners, the singleton (from the proxy's own masterCopy()),
+    /// every enabled module, the transaction guard, the fallback handler and the module guard. A root is a Safe when it
+    /// answers Safe's `getThreshold()` and `getOwners()`, OR when its code is an allowlisted Safe proxy (Codex 11-28: an
+    /// allowlisted proxy whose getters fail is still a Safe, never an ordinary root). `readable` is false unless the owners
+    /// were read, the proxy code and the singleton are allowlisted, and every other part was read with the exact ABI
+    /// shape; the caller then makes the result unguarded. A malformed answer reads as unreadable, never as a revert.
+    /// Not a Safe: zero and readable (v1.1's encoding).
     function _safeSet(address root) internal view returns (bytes32 set, bool readable) {
         (bool ok, uint256 threshold, address[] memory owners) = _safe(root);
-        if (!ok) return (bytes32(0), true);
+        if (!ok && !_knownProxy(root)) return (bytes32(0), true);
         (bool trusted, address singleton) = _trustedSafe(root);
         (bool okModules, address[] memory modules) = _modules(root);
         (bool okSlots, bytes32[3] memory slots) = _slots(root);
-        readable = trusted && okModules && okSlots;
+        readable = ok && trusted && okModules && okSlots;
         set = keccak256(abi.encode(threshold, owners, trusted, singleton, okModules, modules, okSlots, slots));
+    }
+
+    /// @dev True when the root's code is an allowlisted Safe proxy runtime.
+    function _knownProxy(address root) internal view returns (bool) {
+        return root.code.length != 0 && safeProxy[root.codehash];
     }
 
     /// @dev The singleton as the proxy itself reports it (SafeProxy answers masterCopy() without delegating), and
     /// whether both the proxy code and that singleton are on the allowlist.
     function _trustedSafe(address root) internal view returns (bool trusted, address singleton) {
         (bool ok, bytes memory r) = root.staticcall{gas: 30_000}(abi.encodeWithSelector(MASTER_COPY));
-        if (!ok || r.length != 32) return (false, address(0));
-        singleton = abi.decode(r, (address));
+        if (!ok || r.length != 32 || _w(r, 0) >> 160 != 0) return (false, address(0));
+        singleton = address(uint160(_w(r, 0)));
         trusted = safeProxy[root.codehash] && safeSingleton[singleton];
     }
 
     /// @dev Every enabled module in one getModulesPaginated(SENTINEL, MAX_MODULES + 1) call. With at most MAX_MODULES
     /// enabled, Safe 1.3.0 and 1.4.x both return all of them with `next == SENTINEL`, so no version's cursor rule
     /// matters (1.3.0's `next` is the first module not returned, 1.4.x's the last one returned); more is incomplete.
+    /// The answer must be exactly (address[] offset 64, next, length, elements), every address clean.
     function _modules(address root) internal view returns (bool ok, address[] memory modules) {
         (bool okCall, bytes memory r) =
             root.staticcall{gas: 400_000}(abi.encodeWithSelector(0xcc2f8452, SENTINEL, MAX_MODULES + 1));
-        if (!okCall || r.length < 96) return (false, modules); // offset, next, length: 96 bytes for an empty list
-        address next;
-        (modules, next) = abi.decode(r, (address[], address));
-        ok = modules.length <= MAX_MODULES && next == SENTINEL;
+        if (!okCall || r.length < 96 || _w(r, 0) != 64 || _w(r, 1) >> 160 != 0) return (false, modules);
+        uint256 n = _w(r, 2);
+        if (n > MAX_MODULES + 1 || r.length != 96 + 32 * n) return (false, modules);
+        modules = new address[](n);
+        for (uint256 i; i < n; ++i) {
+            uint256 m = _w(r, 3 + i);
+            if (m >> 160 != 0) return (false, new address[](0));
+            modules[i] = address(uint160(m));
+        }
+        ok = n <= MAX_MODULES && address(uint160(_w(r, 1))) == SENTINEL;
     }
 
     /// @dev The guard, fallback handler and module guard words, through getStorageAt(slot, 1). Trusted only with an
-    /// allowlisted singleton (it answers the call).
+    /// allowlisted singleton (it answers the call). Each answer must be exactly bytes(32): offset 32, length 32, one word.
     function _slots(address root) internal view returns (bool ok, bytes32[3] memory words) {
         bytes32[3] memory at = [GUARD_SLOT, FALLBACK_SLOT, MODULE_GUARD_SLOT];
         for (uint256 i; i < 3; ++i) {
             (bool okCall, bytes memory r) =
                 root.staticcall{gas: 50_000}(abi.encodeWithSelector(0x5624b25b, uint256(at[i]), uint256(1)));
-            if (!okCall || r.length < 96) return (false, words);
-            bytes memory word = abi.decode(r, (bytes));
-            if (word.length != 32) return (false, words);
-            words[i] = abi.decode(word, (bytes32));
+            if (!okCall || r.length != 96 || _w(r, 0) != 32 || _w(r, 1) != 32) return (false, words);
+            words[i] = bytes32(_w(r, 2));
         }
         return (true, words);
     }
 
     /// @dev The root, its Safe owners and its enabled modules (a module acts as the Safe without signatures). `full` is
-    /// false for a Safe whose modules can't be read in full or that isn't an allowlisted Safe (its lists can't be trusted).
+    /// false for a Safe whose owners or modules can't be read in full, or that isn't an allowlisted Safe (its lists can't
+    /// be trusted); an allowlisted proxy whose getters fail is a Safe here too.
     function _controllers(address root) internal view returns (address[] memory set, bool full) {
         (bool ok,, address[] memory owners) = _safe(root);
         address[] memory modules;
         full = true;
-        if (ok) {
+        if (ok || _knownProxy(root)) {
             bool okModules;
             (okModules, modules) = _modules(root);
             (bool trusted,) = _trustedSafe(root);
-            full = okModules && trusted;
+            full = ok && okModules && trusted;
         }
         set = new address[](1 + owners.length + modules.length);
         set[0] = root;
@@ -303,14 +317,29 @@ contract ControlEpochResolverV1_2 is IControlEpoch, IERC165 {
         for (uint256 i; i < modules.length; ++i) set[1 + owners.length + i] = modules[i];
     }
 
+    /// @dev Safe's getThreshold() (one word) and getOwners() (exactly: offset 32, length, clean addresses). Anything else
+    /// is "not read" (ok false), never a revert.
     function _safe(address root) internal view returns (bool ok, uint256 threshold, address[] memory owners) {
         if (root.code.length == 0) return (false, 0, owners);
         (bool ok1, bytes memory r1) = root.staticcall{gas: 50_000}(abi.encodeWithSelector(0xe75235b8));
         if (!ok1 || r1.length != 32) return (false, 0, owners);
         (bool ok2, bytes memory r2) = root.staticcall{gas: 200_000}(abi.encodeWithSelector(0xa0e67e2b));
-        if (!ok2 || r2.length < 64) return (false, 0, owners);
-        threshold = abi.decode(r1, (uint256));
-        owners = abi.decode(r2, (address[]));
-        ok = owners.length != 0;
+        if (!ok2 || r2.length < 64 || _w(r2, 0) != 32) return (false, 0, owners);
+        uint256 n = _w(r2, 1);
+        if (n == 0 || n > (r2.length - 64) / 32 || r2.length != 64 + 32 * n) return (false, 0, owners);
+        address[] memory list = new address[](n);
+        for (uint256 i; i < n; ++i) {
+            uint256 a = _w(r2, 2 + i);
+            if (a >> 160 != 0) return (false, 0, owners);
+            list[i] = address(uint160(a));
+        }
+        return (true, _w(r1, 0), list);
+    }
+
+    /// @dev Word `i` of returned data; the caller has checked the length.
+    function _w(bytes memory r, uint256 i) private pure returns (uint256 v) {
+        assembly ("memory-safe") {
+            v := mload(add(add(r, 32), mul(i, 32)))
+        }
     }
 }

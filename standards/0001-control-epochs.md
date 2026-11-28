@@ -129,9 +129,12 @@ fingerprint = keccak256(abi.encode(h, root, rootCode, safeSet))
 
 - `rootCode` is `bytes32(0)` when the root has no code (so balance and nonce never matter), and otherwise its code
   hash (so an EIP-7702 re-delegation changes it).
-- `safeSet`, when the root answers `getThreshold()` and `getOwners()` with a non-empty owner list (a Safe), is
+- `safeSet`, when the root is a Safe, is
   `keccak256(abi.encode(threshold, owners, trusted, singleton, modulesRead, modules, slotsRead, [guard, fallbackHandler, moduleGuard]))`
-  (v1.2), and otherwise `bytes32(0)`:
+  (v1.2), and otherwise `bytes32(0)`. A root is a Safe when it answers `getThreshold()` and `getOwners()` with a
+  non-empty owner list, **or** when its code hash is on the allowlist of Safe proxy codes, even if those getters fail.
+  An allowlisted proxy whose owners can't be read is a Safe that can't be read (unguarded), never an ordinary root; its
+  `threshold` and `owners` encode as `0` and the empty list.
   - `singleton` is what the proxy's own `masterCopy()` returns. A SafeProxy answers that call itself; every other call
     runs in the singleton's code, so a replaced singleton could misreport the rest (including slot 0).
   - `trusted` is true when the root's code hash is on the resolver's allowlist of Safe proxy codes and `singleton` is
@@ -141,8 +144,10 @@ fingerprint = keccak256(abi.encode(h, root, rootCode, safeSet))
     never pages.
   - the three words are `getStorageAt(slot, 1)` at `keccak256("guard_manager.guard.address")`,
     `keccak256("fallback_manager.handler.address")` and `keccak256("module_manager.module_guard.address")` (Safe 1.5).
-  - The result is **unguarded** (fail closed, so Rule G refuses grants on that path) unless `trusted`, `modulesRead`
-    and `slotsRead` all hold. A read fails when a call fails or answers malformed data.
+  - The result is **unguarded** (fail closed, so Rule G refuses grants on that path) unless the owners were read and
+    `trusted`, `modulesRead` and `slotsRead` all hold. A read fails when a call fails or answers anything but the
+    exact ABI shape (offsets, lengths, clean address words). A v1.2 resolver reads such an answer as failed; it never
+    reverts on it.
   - v1 and v1.1 committed to `keccak256(abi.encode(threshold, owners))` only. For a root that is not a Safe all three
     versions give the same fingerprint; for a Safe root, v1.2's differs from v1.1's.
 
@@ -276,8 +281,15 @@ specification.
   limit what an already-enabled module does. A grant made while a module is enabled is a grant to everyone that module
   answers to. Readers SHOULD show a Safe root's modules next to its owners.
 - **Cross-chain accounts are opaque.** An account whose token lives on another chain resolves as an unguarded root.
-- **Liveness.** A root can make resolution revert (for example, a `getOwners` that returns malformed data). That only
-  blocks grants and records about its own tokens.
+- **Liveness.** Under v1 and v1.1 a root can make resolution revert (for example, a `getOwners` that returns malformed
+  data). That only blocks grants and records about its own tokens. v1.2 checks the shape of every Safe answer and reads
+  a malformed one as failed (unguarded, or not a Safe), so a Safe-shaped root can no longer make it revert.
+- **Restoring a configuration restores its fingerprint.** The Safe commitment covers the current configuration only.
+  If a module is enabled and later removed, with everything else back as it was, the earlier fingerprint returns, and
+  a grant checked only under Rule G is accepted again. The same holds for the guard, the fallback handler and the
+  owners. (A token's ownership epoch prevents this for transfers, since it only grows.) A consumer that needs a grant
+  to stay dead after any change MUST record that it saw a different fingerprint, or revoke the grant explicitly. Rule G
+  alone does not make a revocation permanent.
 - **Reorgs.** A fingerprint is a statement about one block. Records SHOULD keep the block they were made at.
 
 ## Copyright
