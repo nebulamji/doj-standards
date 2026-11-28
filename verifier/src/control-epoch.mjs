@@ -5,7 +5,7 @@
 // { root, fingerprint, depth, guarded } the contract returns, so a verifier can check a grant or receipt without
 // trusting the resolver deployment.
 
-import { encodeAbiParameters, getAddress, keccak256, parseAbi, stringToHex, zeroHash } from 'viem';
+import { AbiDecodingDataSizeTooSmallError, AbiDecodingZeroDataError, ContractFunctionRevertedError, ContractFunctionZeroDataError, ExecutionRevertedError, encodeAbiParameters, getAddress, keccak256, parseAbi, stringToHex, zeroHash } from 'viem';
 
 export const TAG = keccak256(stringToHex('DoJ.ControlEpoch.v1'));
 export const AGENT_TAG = keccak256(stringToHex('DoJ.ControlEpoch.Agent.v1'));
@@ -79,16 +79,37 @@ async function walkableAccount(client, address, cfg, chainId, blockNumber) {
   return { shaped: true, walk: a };
 }
 
-async function safeOf(client, root, blockNumber) {
+// The SafeProxy runtimes on Robinhood Chain (1.4.1, and 1.3.0 from both canonical factories): a root with this code is a
+// Safe even when its getters fail (Codex 11-28).
+export const KNOWN_SAFE_PROXIES = [
+  '0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c',
+  '0xb89c1b3bdf2cf8827818646bce9a8f6e372885f8c55e5c07acbd307cb133b000',
+];
+
+/** True when `e` is the contract's own answer (a revert, out of gas, no data, undecodable data); false for a failure to
+ *  reach the node (transport, rate limit, pruned state), which callers re-throw: it is not evidence about the root. */
+export function isContractFailure(e) {
+  for (let x = e; x; x = x.cause) {
+    if (x instanceof ContractFunctionRevertedError || x instanceof ExecutionRevertedError || x instanceof ContractFunctionZeroDataError
+        || x instanceof AbiDecodingZeroDataError || x instanceof AbiDecodingDataSizeTooSmallError) return true;
+    if (/execution reverted|out of gas|invalid opcode|revert/i.test(String(x.shortMessage || x.details || x.message || ''))) return true;
+  }
+  return false;
+}
+
+// v1 / v1.1: threshold and owners. `known` marks a root whose code is a known SafeProxy, Safe or not readable.
+async function safeOf(client, root, blockNumber, extraProxies = []) {
   const code = await client.getCode({ address: root, blockNumber });
   if (!code || code === '0x') return null;
+  const known = [...KNOWN_SAFE_PROXIES, ...extraProxies.map((x) => x.toLowerCase())].includes(keccak256(code).toLowerCase());
   try {
     const threshold = await client.readContract({ address: root, abi, functionName: 'getThreshold', blockNumber });
     const owners = await client.readContract({ address: root, abi, functionName: 'getOwners', blockNumber });
-    return owners.length ? { threshold, owners } : null;
-  } catch {
-    return null;
+    if (owners.length) return { threshold, owners, known };
+  } catch (e) {
+    if (!isContractFailure(e)) throw e;
   }
+  return known ? { threshold: null, owners: null, known } : null;
 }
 
 // ---- v1.2: a Safe root's whole configuration, read exactly as ControlEpochResolverV1_2 reads it (raw calls, the same
@@ -100,11 +121,20 @@ export const FALLBACK_SLOT = '0x6c9a6c4a39284e37ed1cf53d337577d14212a4870fb976a4
 export const MODULE_GUARD_SLOT = '0xb104e0b93118902c651344349b610029d694cfdec91c589c91ebafbcd0289947';
 const U160 = 1n << 160n;
 
-async function rawCall(client, to, data, gas, blockNumber) {
+// The resolver forwards `gas` as execution gas (staticcall{gas: ...}); an eth_call's gas also pays the intrinsic 21,000
+// and the calldata, so add both to give the call the same execution budget (Codex 11-28).
+export function callGas(cap, data) {
+  let g = 21_000n + cap;
+  for (let i = 2; i < data.length; i += 2) g += data.slice(i, i + 2) === '00' ? 4n : 16n;
+  return g;
+}
+
+async function rawCall(client, to, data, cap, blockNumber) {
   try {
-    const r = await client.call({ to, data, gas, blockNumber });
+    const r = await client.call({ to, data, gas: callGas(cap, data), blockNumber });
     return { ok: true, hex: (r?.data ?? '0x').slice(2) };
-  } catch {
+  } catch (e) {
+    if (!isContractFailure(e)) throw e; // the node failed, not the root: don't call it unreadable
     return { ok: false, hex: '' };
   }
 }
@@ -206,11 +236,12 @@ async function control(client, cfg, start, token, tokenId, blockNumber) {
     const fingerprint = keccak256(enc(['bytes32', 'address', 'bytes32', 'bytes32'], [h, owner, rootCode, v12.safeSet]));
     return { root: getAddress(owner), fingerprint, depth, guarded: guarded && !shaped && v12.readable, start, path, rootCode, safeSet: v12.safeSet, version: '1.2' };
   }
-  const safe = await safeOf(client, owner, blockNumber);
-  const safeSet = safe ? keccak256(enc(['uint256', 'address[]'], [safe.threshold, safe.owners])) : zeroHash;
+  const safe = await safeOf(client, owner, blockNumber, cfg.knownSafeProxies || []);
+  // the v1.1 contract commits to threshold and owners only when it read them; a known proxy it couldn't read is zero
+  const safeSet = safe?.owners ? keccak256(enc(['uint256', 'address[]'], [safe.threshold, safe.owners])) : zeroHash;
   const fingerprint = keccak256(enc(['bytes32', 'address', 'bytes32', 'bytes32'], [h, owner, rootCode, safeSet]));
-  // The Standard: Safe roots under v1 / v1.1 count as unguarded (MUST), whatever the resolver says. `resolverGuarded`
-  // is what a v1.1 resolver itself returns.
+  // The Standard: Safe roots under v1 / v1.1 count as unguarded (MUST), whatever the resolver says, including a known
+  // SafeProxy whose getters fail. `resolverGuarded` is what a v1.1 resolver itself returns.
   const resolverGuarded = guarded && !shaped;
   return { root: getAddress(owner), fingerprint, depth, guarded: resolverGuarded && !safe, resolverGuarded, start, path, rootCode, safeSet, version: '1.1' };
 }

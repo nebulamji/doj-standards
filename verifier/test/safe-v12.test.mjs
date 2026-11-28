@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { encodeAbiParameters, keccak256, zeroHash } from 'viem';
-import { controlOf, safeSetV12, FALLBACK_SLOT, GUARD_SLOT, MODULE_GUARD_SLOT } from '../src/control-epoch.mjs';
+import { readFileSync } from 'node:fs';
+import { callGas, controlOf, safeSetV12, FALLBACK_SLOT, GUARD_SLOT, MODULE_GUARD_SLOT } from '../src/control-epoch.mjs';
 
 // A mock viem client for one Safe-shaped root. `answers` maps a call selector to returned hex (or 'revert').
 const PROXY_CODE = '0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e';
@@ -81,4 +82,45 @@ test('v1 / v1.1 (no safeProxies): a Safe root is reported unguarded, with the re
   assert.equal(r.resolverGuarded, true, 'what a v1.1 resolver returns');
   assert.equal(r.guarded, false, 'the Standard: Safe roots under v1.1 count as unguarded');
   assert.equal(r.safeSet, keccak256(encodeAbiParameters([{ type: 'uint256' }, { type: 'address[]' }], [2n, ['0x00000000000000000000000000000000000000A1', '0x00000000000000000000000000000000000000A2']])));
+});
+
+// The live SafeProxy 1.4.1 runtime (the JazzCats Safe's code, read 11-28; keccak 0xd7d408eb…fb4c).
+const PROXY_141 = readFileSync(new URL('./vectors/safe-proxy-1.4.1.hex', import.meta.url), 'utf8').trim();
+const legacyClient = (code, getters) => ({
+  getChainId: async () => 4663,
+  getCode: async ({ address }) => (address.toLowerCase() === '0x00000000000000000000000000000000000000fe' ? code : '0x6000'),
+  readContract: async ({ functionName }) => {
+    if (functionName === 'supportsInterface') return true;
+    if (functionName === 'ownershipEpoch') return 1n;
+    if (functionName === 'ownerOf') return '0x00000000000000000000000000000000000000fe';
+    return getters(functionName);
+  },
+});
+const legacyCfg = { accountRegistry: '0x000000006551c19487814612e58FE06813775758', implementations: [] };
+
+test('v1 / v1.1: a known SafeProxy whose getters revert is still a Safe root: unguarded, safeSet zero (as the contract)', async () => {
+  const c = legacyClient(PROXY_141, () => { throw new Error('execution reverted'); });
+  const r = await controlOf(c, legacyCfg, '0x00000000000000000000000000000000000000e0', 1n);
+  assert.equal(r.resolverGuarded, true, 'the v1.1 contract treats it as an ordinary root');
+  assert.equal(r.guarded, false, 'the Standard: a Safe root under v1.1 is unguarded');
+  assert.equal(r.safeSet, zeroHash);
+});
+
+test('a transport failure is re-thrown, never read as "not a Safe" or "unreadable"', async () => {
+  const down = () => { throw Object.assign(new Error('fetch failed: 429 Too Many Requests'), { name: 'HttpRequestError' }); };
+  await assert.rejects(controlOf(legacyClient('0x6000', down), legacyCfg, '0x00000000000000000000000000000000000000e0', 1n), /429/);
+  const c = client(goodAnswers());
+  c.call = async () => down();
+  await assert.rejects(safeSetV12(c, cfg, '0x00000000000000000000000000000000000000fe'), /429/);
+});
+
+test('v1.2 calls get the resolver\'s execution budget: cap + 21,000 + calldata gas', async () => {
+  const seen = {};
+  const c = client(goodAnswers());
+  const inner = c.call;
+  c.call = async (q) => { seen[q.data.slice(0, 10)] = q.gas; return inner(q); };
+  await safeSetV12(c, cfg, '0x00000000000000000000000000000000000000fe');
+  assert.equal(seen['0xa0e67e2b'], 200_000n + 21_000n + 4n * 16n, 'getOwners: 200,000 execution gas');
+  assert.equal(seen['0xe75235b8'], 50_000n + 21_000n + 64n);
+  assert.equal(callGas(30_000n, '0xa619486e'), 30_000n + 21_000n + 64n);
 });
