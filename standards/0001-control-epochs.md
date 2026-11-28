@@ -140,6 +140,11 @@ fingerprint = keccak256(abi.encode(h, root, rootCode, safeSet))
   - v1 and v1.1 committed to `keccak256(abi.encode(threshold, owners))` only. For a root that is not a Safe all three
     versions give the same fingerprint; for a Safe root, v1.2's differs from v1.1's.
 
+**Safe roots under v1.1 count as unguarded.** A v1 or v1.1 resolver cannot see a Safe's modules, guards, fallback
+handler or singleton, so its fingerprint for a Safe root does not change when any of them does. Until a v1.2 resolver is
+deployed on a chain, a reader relying on a v1 or v1.1 resolver there MUST treat a path whose root is a Safe as
+unguarded (Rule G: no grants on it), whatever `guarded` says.
+
 For an ERC-8004 agent held by the configured ERC-8217 binder, with an ERC-721 binding, `start` becomes:
 
 ```
@@ -229,6 +234,10 @@ resolver. An implementation by someone else is still wanted.
 
 At depth 1, `controlOf` costs about 31k gas, excluding the 21k transaction base.
 
+v1.2 (a Safe root's whole configuration) is `contracts/src/ControlEpochResolverV1_2.sol`. Its fork suite
+(`SafeControlFork`) reproduces the v1.1 gap on Robinhood Chain mainnet and covers v1.2's commitment, its fail-closed
+reads and module paging. Not deployed yet.
+
 ## Test Cases
 
 The preregistered Sepolia run behind every claim above is in `proof/0001-control-epochs/`, one file per step
@@ -253,8 +262,8 @@ specification.
   is fixed.
 - **Not covered:** ERC-7710 delegations issued by a 7702 account; authority held off chain; and, before v1.2, Safe
   modules, guards, the fallback handler and the singleton. Each can act for the root without changing the fingerprint.
-  A v1.1 resolver is still deployed: a reader whose roots may be Safes SHOULD use v1.2, or treat any Safe root under
-  v1.1 as unguarded.
+  A v1.1 resolver is still deployed: a reader whose roots may be Safes MUST use v1.2, or treat any Safe root under
+  v1.1 as unguarded (see "Safe roots under v1.1 count as unguarded").
 - **What a module can still do under v1.2.** v1.2 makes enabling or removing a module a change of control; it cannot
   limit what an already-enabled module does. A grant made while a module is enabled is a grant to everyone that module
   answers to. Readers SHOULD show a Safe root's modules next to its owners.
