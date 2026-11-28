@@ -23,7 +23,7 @@ This standard defines the **control fingerprint**, one `bytes32` that commits to
 - each token's ownership epoch (ERC-5008 or `IOwnershipEpoch`);
 - the root;
 - the root's code;
-- when the root is a Safe, its signers.
+- when the root is a Safe, its signers, threshold, enabled modules, singleton, guards and fallback handler (v1.2).
 
 It also defines two rules built on the fingerprint:
 - **Grants** (sessions, spending limits, delegations) bind to the fingerprint and die with it.
@@ -129,8 +129,16 @@ fingerprint = keccak256(abi.encode(h, root, rootCode, safeSet))
 
 - `rootCode` is `bytes32(0)` when the root has no code (so balance and nonce never matter), and otherwise its code
   hash (so an EIP-7702 re-delegation changes it).
-- `safeSet` is `keccak256(abi.encode(getThreshold(), getOwners()))` when the root answers both with a non-empty owner
-  list, and otherwise `bytes32(0)`.
+- `safeSet`, when the root answers `getThreshold()` and `getOwners()` with a non-empty owner list (a Safe), is
+  `keccak256(abi.encode(threshold, owners, modulesRead, modules, slotsRead, [singleton, guard, fallbackHandler, moduleGuard]))`
+  (v1.2), and otherwise `bytes32(0)`:
+  - `modules` is every enabled module, in list order, from `getModulesPaginated(0x…01, 16)` followed page by page;
+  - the four words are `getStorageAt(slot, 1)` at slot `0` (the singleton), `keccak256("guard_manager.guard.address")`,
+    `keccak256("fallback_manager.handler.address")` and `keccak256("module_manager.module_guard.address")` (Safe 1.5);
+  - `modulesRead` / `slotsRead` are false when a call fails, answers malformed data, or the module list runs past 64.
+    Then the result is **unguarded** (fail closed), so Rule G refuses grants on that path.
+  - v1 and v1.1 committed to `keccak256(abi.encode(threshold, owners))` only. For a root that is not a Safe all three
+    versions give the same fingerprint; for a Safe root, v1.2's differs from v1.1's.
 
 For an ERC-8004 agent held by the configured ERC-8217 binder, with an ERC-721 binding, `start` becomes:
 
@@ -154,7 +162,7 @@ A work record (receipt, validation, review) about a token-controlled agent MUST:
 - carry the fingerprint current when the work was recorded;
 - refuse a record that names a fingerprint other than the current one;
 - refuse an evaluator for which `independent(evaluator, token, tokenId)` is false. Independence compares the
-  controller sets on both sides: each set is the resolved root, plus the root's Safe owners if any.
+  controller sets on both sides: each set is the resolved root, plus the root's Safe owners and enabled modules if any.
 - record a given work digest at most once per agent.
 
 Readers SHOULD report the record earned under the current fingerprint separately from the record inherited from
@@ -171,8 +179,12 @@ earlier ones.
 - **Why unguarded instead of refusing.** Most deployed collections declare no epoch (0 of 92 in our mainnet sample).
   Refusing to resolve them would hide the root. Reporting it with `guarded = false` serves detection, while Rule G
   refuses authority on such paths.
-- **Why the root's code and Safe signers.** These are the two common ways control changes with no token moving. Safe
-  modules and ERC-7710 delegations issued by a 7702 account are not covered (see Security Considerations).
+- **Why the root's code and the Safe's whole configuration.** These are the common ways control changes with no token
+  moving. A Safe's owners and threshold are not all of its control: an enabled module executes as the Safe with no
+  signatures, so one extra module bypasses an N-of-M threshold; a guard or fallback handler changes what the Safe
+  executes and answers; and the singleton is the code the proxy runs, so a delegatecall that rewrites slot 0 can swap in
+  a look-alike that reports the same owners. v1.2 commits to all of them (reported by Palisec, 2026-11-28, on a
+  Robinhood Chain fork with a 2-of-N Safe). ERC-7710 delegations issued by a 7702 account are still not covered.
 - **Composes with, does not replace:**
   - ERC-5008 and IOwnershipEpoch supply the epochs.
   - ERC-6551 supplies the accounts.
@@ -239,8 +251,13 @@ specification.
 - **Implementations on the allowlist are trusted to follow the ERC-6551 owner.** An upgradeable account implementation
   can change what "owner" means without changing the fingerprint. Allowlist only implementations whose control rule
   is fixed.
-- **Not covered:** Safe modules and guards; ERC-7710 delegations issued by a 7702 account; authority held off chain.
-  Each can act for the root without changing the fingerprint.
+- **Not covered:** ERC-7710 delegations issued by a 7702 account; authority held off chain; and, before v1.2, Safe
+  modules, guards, the fallback handler and the singleton. Each can act for the root without changing the fingerprint.
+  A v1.1 resolver is still deployed: a reader whose roots may be Safes SHOULD use v1.2, or treat any Safe root under
+  v1.1 as unguarded.
+- **What a module can still do under v1.2.** v1.2 makes enabling or removing a module a change of control; it cannot
+  limit what an already-enabled module does. A grant made while a module is enabled is a grant to everyone that module
+  answers to. Readers SHOULD show a Safe root's modules next to its owners.
 - **Cross-chain accounts are opaque.** An account whose token lives on another chain resolves as an unguarded root.
 - **Liveness.** A root can make resolution revert (for example, a `getOwners` that returns malformed data). That only
   blocks grants and records about its own tokens.

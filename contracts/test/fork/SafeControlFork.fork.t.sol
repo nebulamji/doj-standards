@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+import {Test} from "forge-std/Test.sol";
+import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
+import {IControlEpoch} from "../../src/interfaces/IControlEpoch.sol";
+import {ControlEpochResolverV1_2} from "../../src/ControlEpochResolverV1_2.sol";
+
+/// @notice Palisec, case 1 (X Chat 11-28 08:1xZ, on a shared Robinhood Chain fork): enabling an extra Safe module
+/// bypasses a 2-of-N threshold WITHOUT changing controlOf(). Reproduced here on a fork of Robinhood Chain mainnet,
+/// with the DEPLOYED Standard No. 1 v1.1 resolver 0x841d…271d and a real Safe 1.4.1 (the JazzCats Safe, acted on as
+/// itself with vm.prank, so nothing touches mainnet). v1.1 misses modules, the transaction guard, the fallback handler
+/// and the singleton; v1.2 commits to all of them and fails closed when it can't read them.
+/// Run: forge test --match-path test/fork/SafeControlFork.fork.t.sol --fork-url https://rpc.mainnet.chain.robinhood.com -vv
+interface ISafe {
+    function enableModule(address module) external;
+    function disableModule(address prevModule, address module) external;
+    function setGuard(address guard) external;
+    function setFallbackHandler(address handler) external;
+    function addOwnerWithThreshold(address owner, uint256 threshold) external;
+    function getThreshold() external view returns (uint256);
+    function getOwners() external view returns (address[] memory);
+}
+
+/// A token that declares IOwnershipEpoch (ERC-165 0x957b389a), so a path through it is guarded.
+contract EpochToken is ERC721 {
+    mapping(uint256 => uint256) public ownershipEpoch;
+    constructor() ERC721("Epoch", "EPO") {}
+    function mint(address to, uint256 id) external { _mint(to, id); }
+    function _update(address to, uint256 id, address auth) internal override returns (address) {
+        ownershipEpoch[id]++;
+        return super._update(to, id, auth);
+    }
+    function supportsInterface(bytes4 id) public view override returns (bool) {
+        return id == 0x957b389a || super.supportsInterface(id);
+    }
+}
+
+/// Safe 1.4.1 setGuard checks ERC-165 for the Guard interface; this one says yes to anything and never blocks.
+contract AnyGuard {
+    function supportsInterface(bytes4) external pure returns (bool) { return true; }
+    function checkTransaction(address, uint256, bytes memory, uint8, uint256, uint256, uint256, address, address, bytes memory, address) external {}
+    function checkAfterExecution(bytes32, bool) external {}
+}
+
+/// Answers getThreshold/getOwners like a Safe but nothing else: v1.2 must not call that path guarded.
+contract HalfSafe {
+    address[] internal o;
+    constructor() { o.push(address(0xA11CE)); }
+    function getThreshold() external pure returns (uint256) { return 1; }
+    function getOwners() external view returns (address[] memory) { return o; }
+}
+
+/// A malicious singleton: under the proxy's delegatecall it reports the same threshold and owners (immutables live in
+/// code), so a reader of only those two sees no change, while it would let anyone execute as the Safe.
+contract LookAlikeSingleton {
+    uint256 internal immutable t;
+    address internal immutable o0;
+    address internal immutable o1;
+    constructor(uint256 t_, address o0_, address o1_) { t = t_; o0 = o0_; o1 = o1_; }
+    function getThreshold() external view returns (uint256) { return t; }
+    function getOwners() external view returns (address[] memory a) { a = new address[](2); a[0] = o0; a[1] = o1; }
+}
+
+contract SafeControlFork is Test {
+    IControlEpoch constant V1_1 = IControlEpoch(0x841d8ec41Fc0F8E253E5fC95F8023bca5e1b271d);
+    ISafe constant SAFE = ISafe(0xdFFe0CbE05cFF4978B781dA5F19ccf1ff0afc3C1);
+    address constant ATTACKER_MODULE = address(0xBAD0);
+    EpochToken token;
+    ControlEpochResolverV1_2 v12;
+
+    function setUp() public {
+        if (block.chainid != 4663) return;
+        token = new EpochToken();
+        token.mint(address(SAFE), 1);
+        address[] memory impls = new address[](1);
+        impls[0] = 0x41C8f39463A868d3A88af00cd0fe7102F30E44eC; // Tokenbound AccountV3, as the deployed instance
+        address[] memory sources = new address[](1);
+        sources[0] = 0xB3D33Af2cE8cE0792942B487E2213ac665DD83E2; // JazzCats Genesis
+        v12 = new ControlEpochResolverV1_2(0x000000006551c19487814612e58FE06813775758, impls,
+            0x8004A169FB4a3325136EB29fA0ceB6D2e539a432, 0x000000009d62675362a58911e3f32FEcf46F5E18, sources);
+        // Palisec's setting: a 2-of-N Safe.
+        vm.prank(address(SAFE));
+        SAFE.addOwnerWithThreshold(address(0xB0B), 2);
+        assertEq(SAFE.getThreshold(), 2);
+    }
+
+    function _fp(IControlEpoch r) internal view returns (bytes32) { return r.controlOf(address(token), 1).fingerprint; }
+
+    /// The finding, on the deployed v1.1: each change gives a new party power over the Safe, and the fingerprint
+    /// stays the same, so a grant recorded under it stays valid.
+    function test_v1_1_deployed_missesModuleGuardFallbackSingleton() public {
+        if (block.chainid != 4663) return;
+        IControlEpoch.Control memory c = V1_1.controlOf(address(token), 1);
+        assertEq(c.root, address(SAFE)); assertTrue(c.guarded, "a guarded path to the Safe");
+        bytes32 f0 = c.fingerprint;
+        vm.prank(address(SAFE)); SAFE.enableModule(ATTACKER_MODULE);
+        assertEq(_fp(V1_1), f0, "v1.1: an extra module (1-of-1 power over a 2-of-N Safe) leaves the fingerprint unchanged");
+        address g = address(new AnyGuard()); // created before the prank (a creation would take it)
+        vm.prank(address(SAFE)); SAFE.setGuard(g);
+        assertEq(_fp(V1_1), f0, "v1.1: a new transaction guard leaves it unchanged");
+        vm.prank(address(SAFE)); SAFE.setFallbackHandler(address(0xFA11));
+        assertEq(_fp(V1_1), f0, "v1.1: a new fallback handler leaves it unchanged");
+        address[] memory owners = SAFE.getOwners();
+        address evil = address(new LookAlikeSingleton(SAFE.getThreshold(), owners[0], owners[1]));
+        vm.store(address(SAFE), bytes32(0), bytes32(uint256(uint160(evil))));
+        assertEq(_fp(V1_1), f0, "v1.1: a look-alike singleton (a delegatecall rewriting slot 0) leaves it unchanged");
+    }
+
+    /// The fix: v1.2 changes the fingerprint on every one of those, so Rule G voids grants made before.
+    function test_v1_2_moduleGuardFallbackSingletonEachChangeControl() public {
+        if (block.chainid != 4663) return;
+        IControlEpoch.Control memory c = v12.controlOf(address(token), 1);
+        assertEq(c.root, address(SAFE)); assertTrue(c.guarded, "a readable Safe stays guarded");
+        bytes32 f0 = c.fingerprint;
+        vm.prank(address(SAFE)); SAFE.enableModule(ATTACKER_MODULE);
+        bytes32 f1 = _fp(v12); assertTrue(f1 != f0, "an extra module is a change of control");
+        assertTrue(!v12.independent(ATTACKER_MODULE, address(token), 1), "a module is a controller, never an independent evaluator");
+        address g = address(new AnyGuard()); // created before the prank (a creation would take it)
+        vm.prank(address(SAFE)); SAFE.setGuard(g);
+        bytes32 f2 = _fp(v12); assertTrue(f2 != f1, "a new guard is a change of control");
+        vm.prank(address(SAFE)); SAFE.setFallbackHandler(address(0xFA11));
+        bytes32 f3 = _fp(v12); assertTrue(f3 != f2, "a new fallback handler is a change of control");
+        vm.store(address(SAFE), bytes32(0), bytes32(uint256(uint160(0x29fcB43b46531BcA003ddC8FCB67FFE91900C762))));
+        assertEq(_fp(v12), f3, "rewriting the same singleton changes nothing");
+        {
+            address[] memory owners = SAFE.getOwners();
+            address evil = address(new LookAlikeSingleton(SAFE.getThreshold(), owners[0], owners[1]));
+            vm.store(address(SAFE), bytes32(0), bytes32(uint256(uint160(evil))));
+            IControlEpoch.Control memory e = v12.controlOf(address(token), 1);
+            assertTrue(e.fingerprint != f3, "a look-alike singleton is a change of control");
+            assertTrue(!e.guarded, "and, with its configuration unreadable, the path is unguarded");
+            vm.store(address(SAFE), bytes32(0), bytes32(uint256(uint160(0x29fcB43b46531BcA003ddC8FCB67FFE91900C762))));
+            assertEq(_fp(v12), f3, "back to the real singleton, back to the same control");
+        }
+        vm.prank(address(SAFE)); SAFE.disableModule(address(1), ATTACKER_MODULE);
+        assertTrue(_fp(v12) != f3, "removing the module is a change too");
+    }
+
+    /// Owners and threshold still count, as in v1.1.
+    function test_v1_2_signerRotationStillChangesControl() public {
+        if (block.chainid != 4663) return;
+        bytes32 f0 = _fp(v12);
+        vm.prank(address(SAFE)); SAFE.addOwnerWithThreshold(address(0xCA7), 2);
+        assertTrue(_fp(v12) != f0);
+    }
+
+    /// Fail closed: a root that answers like a Safe but whose configuration can't be read is unguarded in v1.2.
+    function test_v1_2_unreadableSafeConfigIsUnguarded() public {
+        if (block.chainid != 4663) return;
+        HalfSafe h = new HalfSafe();
+        token.mint(address(h), 2);
+        assertTrue(V1_1.controlOf(address(token), 2).guarded, "v1.1 calls it guarded");
+        assertTrue(!v12.controlOf(address(token), 2).guarded, "v1.2: no modules or storage to read, so unguarded");
+    }
+
+    /// Not a Safe: v1.2 gives exactly v1.1's fingerprint (an EOA holder, and a JazzCat in its AccountV3 path).
+    function test_v1_2_sameAsV1_1_forNonSafeRoots() public {
+        if (block.chainid != 4663) return;
+        token.mint(address(0xE0A), 3);
+        assertEq(v12.controlOf(address(token), 3).fingerprint, V1_1.controlOf(address(token), 3).fingerprint);
+        address genesis = 0xB3D33Af2cE8cE0792942B487E2213ac665DD83E2;
+        assertEq(v12.controlOf(genesis, 1).fingerprint, V1_1.controlOf(genesis, 1).fingerprint, "JazzCat #1 reads the same");
+    }
+
+    /// Modules past one page are still committed (20 > the 16-module page); past 64 the Safe resolves unguarded.
+    function test_v1_2_modulesAcrossPages_andTheCap() public {
+        if (block.chainid != 4663) return;
+        for (uint160 m = 1; m <= 19; ++m) { vm.prank(address(SAFE)); SAFE.enableModule(address(0x10000 + m)); }
+        bytes32 f19 = _fp(v12); assertTrue(v12.controlOf(address(token), 1).guarded, "19 modules: readable");
+        vm.prank(address(SAFE)); SAFE.enableModule(address(0x20000));
+        assertTrue(_fp(v12) != f19, "the 20th module (past the first page) changes control");
+        assertTrue(!v12.independent(address(0x10001), address(token), 1), "a module on a later page is a controller too");
+        for (uint160 m = 1; m <= 45; ++m) { vm.prank(address(SAFE)); SAFE.enableModule(address(0x30000 + m)); }
+        assertTrue(!v12.controlOf(address(token), 1).guarded, "65 modules: past the cap, unguarded");
+    }
+}
