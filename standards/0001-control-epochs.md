@@ -23,7 +23,7 @@ This standard defines the **control fingerprint**, one `bytes32` that commits to
 - each token's ownership epoch (ERC-5008 or `IOwnershipEpoch`);
 - the root;
 - the root's code;
-- when the root is a Safe, its signers.
+- when the root is a Safe, its signers, threshold, enabled modules, singleton, guards and fallback handler (v1.2).
 
 It also defines two rules built on the fingerprint:
 - **Grants** (sessions, spending limits, delegations) bind to the fingerprint and die with it.
@@ -129,8 +129,32 @@ fingerprint = keccak256(abi.encode(h, root, rootCode, safeSet))
 
 - `rootCode` is `bytes32(0)` when the root has no code (so balance and nonce never matter), and otherwise its code
   hash (so an EIP-7702 re-delegation changes it).
-- `safeSet` is `keccak256(abi.encode(getThreshold(), getOwners()))` when the root answers both with a non-empty owner
-  list, and otherwise `bytes32(0)`.
+- `safeSet`, when the root is a Safe, is
+  `keccak256(abi.encode(threshold, owners, trusted, singleton, modulesRead, modules, slotsRead, [guard, fallbackHandler, moduleGuard]))`
+  (v1.2), and otherwise `bytes32(0)`. A root is a Safe when it answers `getThreshold()` and `getOwners()` with a
+  non-empty owner list, **or** when its code hash is on the allowlist of Safe proxy codes, even if those getters fail.
+  An allowlisted proxy whose owners can't be read is a Safe that can't be read (unguarded), never an ordinary root; its
+  `threshold` and `owners` encode as `0` and the empty list.
+  - `singleton` is what the proxy's own `masterCopy()` returns. A SafeProxy answers that call itself; every other call
+    runs in the singleton's code, so a replaced singleton could misreport the rest (including slot 0).
+  - `trusted` is true when the root's code hash is on the resolver's allowlist of Safe proxy codes and `singleton` is
+    on its allowlist of Safe singletons. Both lists are fixed at construction, like the walkable implementations.
+  - `modules` is every enabled module, in list order, from one `getModulesPaginated(0x…01, 65)` call. It is complete
+    only with at most 64 modules and `next == 0x…01`. Safe 1.3.0 and 1.4.x return different paging cursors, so v1.2
+    never pages.
+  - the three words are `getStorageAt(slot, 1)` at `keccak256("guard_manager.guard.address")`,
+    `keccak256("fallback_manager.handler.address")` and `keccak256("module_manager.module_guard.address")` (Safe 1.5).
+  - The result is **unguarded** (fail closed, so Rule G refuses grants on that path) unless the owners were read and
+    `trusted`, `modulesRead` and `slotsRead` all hold. A read fails when a call fails or answers anything but the
+    exact ABI shape (offsets, lengths, clean address words). A v1.2 resolver reads such an answer as failed; it never
+    reverts on it.
+  - v1 and v1.1 committed to `keccak256(abi.encode(threshold, owners))` only. For a root that is not a Safe all three
+    versions give the same fingerprint; for a Safe root, v1.2's differs from v1.1's.
+
+**Safe roots under v1.1 count as unguarded.** A v1 or v1.1 resolver cannot see a Safe's modules, guards, fallback
+handler or singleton, so its fingerprint for a Safe root does not change when any of them does. Until a v1.2 resolver is
+deployed on a chain, a reader relying on a v1 or v1.1 resolver there MUST treat a path whose root is a Safe as
+unguarded (Rule G: no grants on it), whatever `guarded` says.
 
 For an ERC-8004 agent held by the configured ERC-8217 binder, with an ERC-721 binding, `start` becomes:
 
@@ -154,7 +178,13 @@ A work record (receipt, validation, review) about a token-controlled agent MUST:
 - carry the fingerprint current when the work was recorded;
 - refuse a record that names a fingerprint other than the current one;
 - refuse an evaluator for which `independent(evaluator, token, tokenId)` is false. Independence compares the
-  controller sets on both sides: each set is the resolved root, plus the root's Safe owners if any.
+  controller sets on both sides: each set is the resolved root, plus the root's Safe owners and enabled modules if any.
+  Under v1.2, `independent` is false whenever either side is a Safe whose controller set can't be read in full or
+  isn't trusted (see `safeSet`).
+  Under v1.2, both sides are compared at the same control level: every controller and the evaluator itself count as
+  their own address and as the root each resolves to through walkable ERC-6551 accounts, so a Safe owner or module that
+  is a token-bound account is caught whether the evaluator names the account or its holder. A path that can't be
+  resolved, including one that ends at an ERC-6551 account the resolver can't walk, is never called independent.
 - record a given work digest at most once per agent.
 
 Readers SHOULD report the record earned under the current fingerprint separately from the record inherited from
@@ -171,8 +201,12 @@ earlier ones.
 - **Why unguarded instead of refusing.** Most deployed collections declare no epoch (0 of 92 in our mainnet sample).
   Refusing to resolve them would hide the root. Reporting it with `guarded = false` serves detection, while Rule G
   refuses authority on such paths.
-- **Why the root's code and Safe signers.** These are the two common ways control changes with no token moving. Safe
-  modules and ERC-7710 delegations issued by a 7702 account are not covered (see Security Considerations).
+- **Why the root's code and the Safe's whole configuration.** These are the common ways control changes with no token
+  moving. A Safe's owners and threshold are not all of its control: an enabled module executes as the Safe with no
+  signatures, so one extra module bypasses an N-of-M threshold; a guard or fallback handler changes what the Safe
+  executes and answers; and the singleton is the code the proxy runs, so a delegatecall that rewrites slot 0 can swap in
+  a look-alike that reports the same owners. v1.2 commits to all of them (reported by Palisec, 2026-11-28, on a
+  Robinhood Chain fork with a 2-of-N Safe). ERC-7710 delegations issued by a 7702 account are still not covered.
 - **Composes with, does not replace:**
   - ERC-5008 and IOwnershipEpoch supply the epochs.
   - ERC-6551 supplies the accounts.
@@ -214,8 +248,16 @@ none. Under v1 the bought-back fingerprint equals the original; under v1.1 it do
 
 A second implementation, in JavaScript by the same author, is `verifier/src/control-epoch.mjs` in this repository. It never calls the
 resolver. An implementation by someone else is still wanted.
+Given `safeProxies` and `safeSingletons` in its config it computes v1.2's `safeSet` with the same raw calls, gas caps and
+shape checks as the contract (`verifier/test/safe-v12.test.mjs` checks its encoding against Foundry's). Without them it
+computes v1 / v1.1's, and reports a Safe root as unguarded per "Safe roots under v1.1 count as unguarded", keeping
+the resolver's own answer as `resolverGuarded`.
 
 At depth 1, `controlOf` costs about 31k gas, excluding the 21k transaction base.
+
+v1.2 (a Safe root's whole configuration) is `contracts/src/ControlEpochResolverV1_2.sol`. Its fork suite
+(`SafeControlFork`) reproduces the v1.1 gap on Robinhood Chain mainnet and covers v1.2's commitment, its fail-closed
+reads and module paging. Not deployed yet.
 
 ## Test Cases
 
@@ -239,11 +281,23 @@ specification.
 - **Implementations on the allowlist are trusted to follow the ERC-6551 owner.** An upgradeable account implementation
   can change what "owner" means without changing the fingerprint. Allowlist only implementations whose control rule
   is fixed.
-- **Not covered:** Safe modules and guards; ERC-7710 delegations issued by a 7702 account; authority held off chain.
-  Each can act for the root without changing the fingerprint.
+- **Not covered:** ERC-7710 delegations issued by a 7702 account; authority held off chain; and, before v1.2, Safe
+  modules, guards, the fallback handler and the singleton. Each can act for the root without changing the fingerprint.
+  A v1.1 resolver is still deployed: a reader whose roots may be Safes MUST use v1.2, or treat any Safe root under
+  v1.1 as unguarded (see "Safe roots under v1.1 count as unguarded").
+- **What a module can still do under v1.2.** v1.2 makes enabling or removing a module a change of control; it cannot
+  limit what an already-enabled module does. A grant made while a module is enabled is a grant to everyone that module
+  answers to. Readers SHOULD show a Safe root's modules next to its owners.
 - **Cross-chain accounts are opaque.** An account whose token lives on another chain resolves as an unguarded root.
-- **Liveness.** A root can make resolution revert (for example, a `getOwners` that returns malformed data). That only
-  blocks grants and records about its own tokens.
+- **Liveness.** Under v1 and v1.1 a root can make resolution revert (for example, a `getOwners` that returns malformed
+  data). That only blocks grants and records about its own tokens. v1.2 checks the shape of every Safe answer and reads
+  a malformed one as failed (unguarded, or not a Safe), so a Safe-shaped root can no longer make it revert.
+- **Restoring a configuration restores its fingerprint.** The Safe commitment covers the current configuration only.
+  If a module is enabled and later removed, with everything else back as it was, the earlier fingerprint returns, and
+  a grant checked only under Rule G is accepted again. The same holds for the guard, the fallback handler and the
+  owners. (A token's ownership epoch prevents this for transfers, since it only grows.) A consumer that needs a grant
+  to stay dead after any change MUST record that it saw a different fingerprint, or revoke the grant explicitly. Rule G
+  alone does not make a revocation permanent.
 - **Reorgs.** A fingerprint is a statement about one block. Records SHOULD keep the block they were made at.
 
 ## Copyright
