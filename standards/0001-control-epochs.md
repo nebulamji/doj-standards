@@ -130,13 +130,19 @@ fingerprint = keccak256(abi.encode(h, root, rootCode, safeSet))
 - `rootCode` is `bytes32(0)` when the root has no code (so balance and nonce never matter), and otherwise its code
   hash (so an EIP-7702 re-delegation changes it).
 - `safeSet`, when the root answers `getThreshold()` and `getOwners()` with a non-empty owner list (a Safe), is
-  `keccak256(abi.encode(threshold, owners, modulesRead, modules, slotsRead, [singleton, guard, fallbackHandler, moduleGuard]))`
+  `keccak256(abi.encode(threshold, owners, trusted, singleton, modulesRead, modules, slotsRead, [guard, fallbackHandler, moduleGuard]))`
   (v1.2), and otherwise `bytes32(0)`:
-  - `modules` is every enabled module, in list order, from `getModulesPaginated(0x…01, 16)` followed page by page;
-  - the four words are `getStorageAt(slot, 1)` at slot `0` (the singleton), `keccak256("guard_manager.guard.address")`,
-    `keccak256("fallback_manager.handler.address")` and `keccak256("module_manager.module_guard.address")` (Safe 1.5);
-  - `modulesRead` / `slotsRead` are false when a call fails, answers malformed data, or the module list runs past 64.
-    Then the result is **unguarded** (fail closed), so Rule G refuses grants on that path.
+  - `singleton` is what the proxy's own `masterCopy()` returns. A SafeProxy answers that call itself; every other call
+    runs in the singleton's code, so a replaced singleton could misreport the rest (including slot 0).
+  - `trusted` is true when the root's code hash is on the resolver's allowlist of Safe proxy codes and `singleton` is
+    on its allowlist of Safe singletons. Both lists are fixed at construction, like the walkable implementations.
+  - `modules` is every enabled module, in list order, from one `getModulesPaginated(0x…01, 65)` call. It is complete
+    only with at most 64 modules and `next == 0x…01`. Safe 1.3.0 and 1.4.x return different paging cursors, so v1.2
+    never pages.
+  - the three words are `getStorageAt(slot, 1)` at `keccak256("guard_manager.guard.address")`,
+    `keccak256("fallback_manager.handler.address")` and `keccak256("module_manager.module_guard.address")` (Safe 1.5).
+  - The result is **unguarded** (fail closed, so Rule G refuses grants on that path) unless `trusted`, `modulesRead`
+    and `slotsRead` all hold. A read fails when a call fails or answers malformed data.
   - v1 and v1.1 committed to `keccak256(abi.encode(threshold, owners))` only. For a root that is not a Safe all three
     versions give the same fingerprint; for a Safe root, v1.2's differs from v1.1's.
 
@@ -168,6 +174,8 @@ A work record (receipt, validation, review) about a token-controlled agent MUST:
 - refuse a record that names a fingerprint other than the current one;
 - refuse an evaluator for which `independent(evaluator, token, tokenId)` is false. Independence compares the
   controller sets on both sides: each set is the resolved root, plus the root's Safe owners and enabled modules if any.
+  Under v1.2, `independent` is false whenever either side is a Safe whose controller set can't be read in full or
+  isn't trusted (see `safeSet`).
 - record a given work digest at most once per agent.
 
 Readers SHOULD report the record earned under the current fingerprint separately from the record inherited from

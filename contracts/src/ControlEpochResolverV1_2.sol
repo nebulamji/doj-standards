@@ -29,9 +29,12 @@ interface IERC5008 {
 /// is v1 unchanged: for a token that declares its epoch, or for one that has none, v1 and v1.1 give the same fingerprint.
 /// @dev v1.2 (Palisec, case 1, 11-28): when the root is a Safe, its control is more than its owners and threshold. An
 /// enabled module acts as the Safe with no signatures, a guard or fallback handler changes what the Safe executes and
-/// answers, and the singleton (slot 0) is the code it runs. v1.2's `safeSet` commits to all of them, and to the Safe 1.5
-/// module guard; when a root answers like a Safe but any of them can't be read, the result is unguarded (fail closed).
-/// Modules also join the root's controller set, so a module is never an independent evaluator of its own Safe.
+/// answers, and the singleton is the code it runs. v1.2's `safeSet` commits to all of them, and to the Safe 1.5 module
+/// guard. Everything a Safe reports runs in its singleton's code, so the singleton is read through the proxy's own
+/// `masterCopy()` (answered by the proxy, never delegated), and a Safe root is guarded only when its proxy code and its
+/// singleton are on this resolver's allowlist (fixed at construction, like the walkable implementations) and every part
+/// of its configuration was read. Modules also join the root's controller set; `independent()` refuses (false) whenever
+/// a Safe's controller set can't be read in full or isn't from an allowlisted Safe.
 /// For a root that is not a Safe, v1.2 gives exactly v1.1's fingerprint.
 /// @dev Stateless after construction, no owner, no upgrade path. It walks only through accounts that the configured
 /// ERC-6551 registry derives for an implementation on the constructor's allowlist, on this chain; any other contract
@@ -43,13 +46,12 @@ contract ControlEpochResolverV1_2 is IControlEpoch, IERC165 {
     bytes4 public constant ERC5008_ID = 0xce03fdab;
     uint256 public constant MAX_DEPTH = 8;
     /// Safe storage slots read through StorageAccessible.getStorageAt (Safe >= 1.1).
-    bytes32 internal constant SINGLETON_SLOT = bytes32(0);
     bytes32 internal constant GUARD_SLOT = 0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8; // keccak256("guard_manager.guard.address")
     bytes32 internal constant FALLBACK_SLOT = 0x6c9a6c4a39284e37ed1cf53d337577d14212a4870fb976a4366c693b939918d5; // keccak256("fallback_manager.handler.address")
     bytes32 internal constant MODULE_GUARD_SLOT = 0xb104e0b93118902c651344349b610029d694cfdec91c589c91ebafbcd0289947; // keccak256("module_manager.module_guard.address"), Safe 1.5
     address internal constant SENTINEL = address(0x1);
-    uint256 internal constant MODULE_PAGE = 16;
-    uint256 internal constant MAX_MODULE_PAGES = 4; // 64 modules; a Safe with more resolves unguarded
+    uint256 public constant MAX_MODULES = 64; // a Safe with more resolves unguarded
+    bytes4 internal constant MASTER_COPY = 0xa619486e; // SafeProxy answers masterCopy() itself (proxy code, not delegated)
 
     /// ERC-6551 account runtime code: ERC-1167 header, implementation, ERC-1167 footer, then salt, chainId,
     /// tokenContract and tokenId as 32-byte words. 173 bytes.
@@ -62,6 +64,9 @@ contract ControlEpochResolverV1_2 is IControlEpoch, IERC165 {
     address public immutable binder;
     mapping(address implementation => bool) public walkable;
     mapping(address token => bool) public epochSource;
+    /// Safe proxy runtime code hashes and Safe singletons whose answers this resolver trusts. Fixed forever.
+    mapping(bytes32 codehash => bool) public safeProxy;
+    mapping(address singleton => bool) public safeSingleton;
 
     error TooDeep();
     error UnsupportedBinding();
@@ -78,7 +83,9 @@ contract ControlEpochResolverV1_2 is IControlEpoch, IERC165 {
         address[] memory implementations,
         address agentRegistry_,
         address binder_,
-        address[] memory epochSources
+        address[] memory epochSources,
+        bytes32[] memory safeProxyCodehashes,
+        address[] memory safeSingletons
     ) {
         accountRegistry = IERC6551AccountRegistry(accountRegistry_);
         for (uint256 i; i < implementations.length; ++i) {
@@ -86,6 +93,12 @@ contract ControlEpochResolverV1_2 is IControlEpoch, IERC165 {
         }
         for (uint256 i; i < epochSources.length; ++i) {
             epochSource[epochSources[i]] = true;
+        }
+        for (uint256 i; i < safeProxyCodehashes.length; ++i) {
+            safeProxy[safeProxyCodehashes[i]] = true;
+        }
+        for (uint256 i; i < safeSingletons.length; ++i) {
+            safeSingleton[safeSingletons[i]] = true;
         }
         agentRegistry = agentRegistry_;
         binder = binder_;
@@ -128,8 +141,9 @@ contract ControlEpochResolverV1_2 is IControlEpoch, IERC165 {
 
     /// @inheritdoc IControlEpoch
     function independent(address evaluator, address token, uint256 tokenId) external view returns (bool) {
-        address[] memory a = _controllers(controlOf(token, tokenId).root);
-        address[] memory b = _controllers(rootOf(evaluator));
+        (address[] memory a, bool fullA) = _controllers(controlOf(token, tokenId).root);
+        (address[] memory b, bool fullB) = _controllers(rootOf(evaluator));
+        if (!fullA || !fullB) return false; // a controller set that can't be read in full is never called independent
         for (uint256 i; i < a.length; ++i) {
             for (uint256 j; j < b.length; ++j) {
                 if (a[i] == b[j]) return false;
@@ -222,42 +236,45 @@ contract ControlEpochResolverV1_2 is IControlEpoch, IERC165 {
     }
 
     /// @dev When the root answers Safe's `getThreshold()` and `getOwners()`: a commitment to the threshold, the owners,
-    /// every enabled module, the singleton, the transaction guard, the fallback handler and the module guard. Then
-    /// `readable` is false when any of those could not be read (the caller makes the result unguarded). Otherwise zero,
-    /// and readable (not a Safe: v1.1's encoding).
+    /// the singleton (from the proxy's own masterCopy()), every enabled module, the transaction guard, the fallback
+    /// handler and the module guard. `readable` is false unless the proxy code and the singleton are allowlisted and every
+    /// part was read; the caller then makes the result unguarded. Not a Safe: zero and readable (v1.1's encoding).
     function _safeSet(address root) internal view returns (bytes32 set, bool readable) {
         (bool ok, uint256 threshold, address[] memory owners) = _safe(root);
         if (!ok) return (bytes32(0), true);
+        (bool trusted, address singleton) = _trustedSafe(root);
         (bool okModules, address[] memory modules) = _modules(root);
-        (bool okSlots, bytes32[4] memory slots) = _slots(root);
-        readable = okModules && okSlots;
-        set = keccak256(abi.encode(threshold, owners, okModules, modules, okSlots, slots));
+        (bool okSlots, bytes32[3] memory slots) = _slots(root);
+        readable = trusted && okModules && okSlots;
+        set = keccak256(abi.encode(threshold, owners, trusted, singleton, okModules, modules, okSlots, slots));
     }
 
-    /// @dev Every enabled module, through getModulesPaginated(SENTINEL, …), up to MAX_MODULE_PAGES pages.
-    function _modules(address root) internal view returns (bool ok, address[] memory all) {
-        address start = SENTINEL;
-        all = new address[](0);
-        for (uint256 p; p < MAX_MODULE_PAGES; ++p) {
-            (bool okCall, bytes memory r) =
-                root.staticcall{gas: 200_000}(abi.encodeWithSelector(0xcc2f8452, start, MODULE_PAGE));
-            if (!okCall || r.length < 96) return (false, all); // offset, next, length: 96 bytes for an empty page
-            (address[] memory page, address next) = abi.decode(r, (address[], address));
-            if (page.length > MODULE_PAGE) return (false, all);
-            address[] memory grown = new address[](all.length + page.length);
-            for (uint256 i; i < all.length; ++i) grown[i] = all[i];
-            for (uint256 i; i < page.length; ++i) grown[all.length + i] = page[i];
-            all = grown;
-            if (next == SENTINEL || next == address(0) || page.length == 0) return (true, all);
-            start = next;
-        }
-        return (false, all); // more modules than this resolver commits to
+    /// @dev The singleton as the proxy itself reports it (SafeProxy answers masterCopy() without delegating), and
+    /// whether both the proxy code and that singleton are on the allowlist.
+    function _trustedSafe(address root) internal view returns (bool trusted, address singleton) {
+        (bool ok, bytes memory r) = root.staticcall{gas: 30_000}(abi.encodeWithSelector(MASTER_COPY));
+        if (!ok || r.length != 32) return (false, address(0));
+        singleton = abi.decode(r, (address));
+        trusted = safeProxy[root.codehash] && safeSingleton[singleton];
     }
 
-    /// @dev The singleton, guard, fallback handler and module guard words, through getStorageAt(slot, 1).
-    function _slots(address root) internal view returns (bool ok, bytes32[4] memory words) {
-        bytes32[4] memory at = [SINGLETON_SLOT, GUARD_SLOT, FALLBACK_SLOT, MODULE_GUARD_SLOT];
-        for (uint256 i; i < 4; ++i) {
+    /// @dev Every enabled module in one getModulesPaginated(SENTINEL, MAX_MODULES + 1) call. With at most MAX_MODULES
+    /// enabled, Safe 1.3.0 and 1.4.x both return all of them with `next == SENTINEL`, so no version's cursor rule
+    /// matters (1.3.0's `next` is the first module not returned, 1.4.x's the last one returned); more is incomplete.
+    function _modules(address root) internal view returns (bool ok, address[] memory modules) {
+        (bool okCall, bytes memory r) =
+            root.staticcall{gas: 400_000}(abi.encodeWithSelector(0xcc2f8452, SENTINEL, MAX_MODULES + 1));
+        if (!okCall || r.length < 96) return (false, modules); // offset, next, length: 96 bytes for an empty list
+        address next;
+        (modules, next) = abi.decode(r, (address[], address));
+        ok = modules.length <= MAX_MODULES && next == SENTINEL;
+    }
+
+    /// @dev The guard, fallback handler and module guard words, through getStorageAt(slot, 1). Trusted only with an
+    /// allowlisted singleton (it answers the call).
+    function _slots(address root) internal view returns (bool ok, bytes32[3] memory words) {
+        bytes32[3] memory at = [GUARD_SLOT, FALLBACK_SLOT, MODULE_GUARD_SLOT];
+        for (uint256 i; i < 3; ++i) {
             (bool okCall, bytes memory r) =
                 root.staticcall{gas: 50_000}(abi.encodeWithSelector(0x5624b25b, uint256(at[i]), uint256(1)));
             if (!okCall || r.length < 96) return (false, words);
@@ -268,11 +285,18 @@ contract ControlEpochResolverV1_2 is IControlEpoch, IERC165 {
         return (true, words);
     }
 
-    /// @dev The root, its Safe owners and its enabled modules (a module acts as the Safe without signatures).
-    function _controllers(address root) internal view returns (address[] memory set) {
+    /// @dev The root, its Safe owners and its enabled modules (a module acts as the Safe without signatures). `full` is
+    /// false for a Safe whose modules can't be read in full or that isn't an allowlisted Safe (its lists can't be trusted).
+    function _controllers(address root) internal view returns (address[] memory set, bool full) {
         (bool ok,, address[] memory owners) = _safe(root);
         address[] memory modules;
-        if (ok) (, modules) = _modules(root);
+        full = true;
+        if (ok) {
+            bool okModules;
+            (okModules, modules) = _modules(root);
+            (bool trusted,) = _trustedSafe(root);
+            full = okModules && trusted;
+        }
         set = new address[](1 + owners.length + modules.length);
         set[0] = root;
         for (uint256 i; i < owners.length; ++i) set[1 + i] = owners[i];
