@@ -93,6 +93,10 @@ contract BadOwnersOffset {
     function getOwners() external pure returns (uint256, uint256, uint256) { return (0xFFFF, 1, uint256(uint160(address(0xA11CE)))); }
 }
 
+interface IRegistry6551 {
+    function createAccount(address implementation, bytes32 salt, uint256 chainId, address tokenContract, uint256 tokenId) external returns (address);
+}
+
 interface IProxyFactory130 {
     function createProxyWithNonce(address singleton, bytes memory initializer, uint256 saltNonce) external returns (address);
 }
@@ -277,5 +281,21 @@ contract SafeControlFork is Test {
         token.mint(b, 9);
         c = v12.controlOf(address(token), 9); // no revert
         assertEq(c.root, b);
+    }
+
+    /// Codex 11-28 (round 2) P1: a Safe module that is itself a token-bound (ERC-6551) account. Naming the module account
+    /// as the evaluator, or the holder of its NFT, must never pass as independent: either can act as the Safe.
+    function test_v1_2_tokenBoundModule_isNeverIndependent() public {
+        if (block.chainid != 4663) return;
+        address holder = address(0x7B0D);
+        token.mint(holder, 11);
+        address moduleAccount = IRegistry6551(0x000000006551c19487814612e58FE06813775758).createAccount(
+            0x41C8f39463A868d3A88af00cd0fe7102F30E44eC, bytes32(0), block.chainid, address(token), 11);
+        assertEq(v12.rootOf(moduleAccount), holder, "the module account resolves to its NFT holder");
+        assertTrue(v12.independent(holder, address(token), 1), "before: the holder has no say over the Safe");
+        vm.prank(address(SAFE)); SAFE.enableModule(moduleAccount);
+        assertFalse(v12.independent(moduleAccount, address(token), 1), "the module account itself is not independent");
+        assertFalse(v12.independent(holder, address(token), 1), "nor is the holder of the module's NFT");
+        assertTrue(v12.independent(address(0x1D1E), address(token), 1), "an unrelated evaluator still is");
     }
 }

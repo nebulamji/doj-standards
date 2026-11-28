@@ -181,6 +181,10 @@ A work record (receipt, validation, review) about a token-controlled agent MUST:
   controller sets on both sides: each set is the resolved root, plus the root's Safe owners and enabled modules if any.
   Under v1.2, `independent` is false whenever either side is a Safe whose controller set can't be read in full or
   isn't trusted (see `safeSet`).
+  Under v1.2, both sides are compared at the same control level: every controller and the evaluator itself count as
+  their own address and as the root each resolves to through walkable ERC-6551 accounts, so a Safe owner or module that
+  is a token-bound account is caught whether the evaluator names the account or its holder. A path that can't be
+  resolved is never called independent.
 - record a given work digest at most once per agent.
 
 Readers SHOULD report the record earned under the current fingerprint separately from the record inherited from
@@ -244,6 +248,10 @@ none. Under v1 the bought-back fingerprint equals the original; under v1.1 it do
 
 A second implementation, in JavaScript by the same author, is `verifier/src/control-epoch.mjs` in this repository. It never calls the
 resolver. An implementation by someone else is still wanted.
+Given `safeProxies` and `safeSingletons` in its config it computes v1.2's `safeSet` with the same raw calls, gas caps and
+shape checks as the contract (`verifier/test/safe-v12.test.mjs` checks its encoding against Foundry's). Without them it
+computes v1 / v1.1's, and reports a Safe root as unguarded per "Safe roots under v1.1 count as unguarded", keeping
+the resolver's own answer as `resolverGuarded`.
 
 At depth 1, `controlOf` costs about 31k gas, excluding the 21k transaction base.
 

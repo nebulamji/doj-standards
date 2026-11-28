@@ -144,6 +144,15 @@ contract ControlEpochResolverV1_2 is IControlEpoch, IERC165 {
         (address[] memory a, bool fullA) = _controllers(controlOf(token, tokenId).root);
         (address[] memory b, bool fullB) = _controllers(rootOf(evaluator));
         if (!fullA || !fullB) return false; // a controller set that can't be read in full is never called independent
+        // Both sides at the same control level (Codex 11-28): every controller, and the evaluator itself, counts as
+        // its own address AND as the root it resolves to through walkable ERC-6551 accounts. A Safe owner or module
+        // that is a token-bound account is then caught whether the evaluator names the account or its holder.
+        address[] memory b0 = new address[](b.length + 1);
+        for (uint256 i; i < b.length; ++i) b0[i] = b[i];
+        b0[b.length] = evaluator;
+        (a, fullA) = _withRoots(a);
+        (b, fullB) = _withRoots(b0);
+        if (!fullA || !fullB) return false;
         for (uint256 i; i < a.length; ++i) {
             for (uint256 j; j < b.length; ++j) {
                 if (a[i] == b[j]) return false;
@@ -334,6 +343,34 @@ contract ControlEpochResolverV1_2 is IControlEpoch, IERC165 {
             list[i] = address(uint160(a));
         }
         return (true, _w(r1, 0), list);
+    }
+
+    /// @dev Each address, then the root each resolves to through walkable ERC-6551 accounts. `ok` is false when a path
+    /// can't be resolved (too deep, or a token that won't name its owner): then nothing is called independent.
+    function _withRoots(address[] memory list) internal view returns (address[] memory out, bool ok) {
+        out = new address[](list.length * 2);
+        for (uint256 i; i < list.length; ++i) {
+            (bool okRoot, address r) = _tryRoot(list[i]);
+            if (!okRoot) return (out, false);
+            out[2 * i] = list[i];
+            out[2 * i + 1] = r;
+        }
+        return (out, true);
+    }
+
+    /// @dev rootOf without reverting: false when the walk is too deep or a token's ownerOf fails.
+    function _tryRoot(address account) internal view returns (bool ok, address root) {
+        root = account;
+        for (uint256 depth;;) {
+            (bool isAccount, address t, uint256 id) = _accountToken(root);
+            if (!isAccount) return (true, root);
+            if (++depth > MAX_DEPTH) return (false, address(0));
+            try IERC721(t).ownerOf(id) returns (address o) {
+                root = o;
+            } catch {
+                return (false, address(0));
+            }
+        }
     }
 
     /// @dev Word `i` of returned data; the caller has checked the length.
