@@ -27,6 +27,7 @@ contract EpochToken is ERC721 {
     mapping(uint256 => uint256) public ownershipEpoch;
     constructor() ERC721("Epoch", "EPO") {}
     function mint(address to, uint256 id) external { _mint(to, id); }
+    function burn(uint256 id) external { _burn(id); }
     function _update(address to, uint256 id, address auth) internal override returns (address) {
         ownershipEpoch[id]++;
         return super._update(to, id, auth);
@@ -311,5 +312,16 @@ contract SafeControlFork is Test {
         vm.prank(address(SAFE)); SAFE.enableModule(opaque);
         assertFalse(v12.independent(holder, address(token), 1), "the hidden holder is never independent");
         assertFalse(v12.independent(address(0x1D1E), address(token), 1), "nor is anyone, while a controller is opaque");
+    }
+
+    /// Codex 11-28 (round 5, P2): an evaluator whose ownership path can't resolve (its account's token was burned, so
+    /// ownerOf reverts) is reported not independent instead of reverting.
+    function test_v1_2_unresolvableEvaluator_isNotIndependent_noRevert() public {
+        if (block.chainid != 4663) return;
+        token.mint(address(0x7B0F), 13);
+        address acct = IRegistry6551(0x000000006551c19487814612e58FE06813775758).createAccount(
+            0x41C8f39463A868d3A88af00cd0fe7102F30E44eC, bytes32(0), block.chainid, address(token), 13);
+        token.burn(13);
+        assertFalse(v12.independent(acct, address(token), 1));
     }
 }

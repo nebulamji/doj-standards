@@ -142,7 +142,9 @@ contract ControlEpochResolverV1_2 is IControlEpoch, IERC165 {
     /// @inheritdoc IControlEpoch
     function independent(address evaluator, address token, uint256 tokenId) external view returns (bool) {
         (address[] memory a, bool fullA) = _controllers(controlOf(token, tokenId).root);
-        (address[] memory b, bool fullB) = _controllers(rootOf(evaluator));
+        (bool okE, address rootE) = _tryRoot(evaluator); // an evaluator path that can't resolve is never independent
+        if (!okE) return false;
+        (address[] memory b, bool fullB) = _controllers(rootE);
         if (!fullA || !fullB) return false; // a controller set that can't be read in full is never called independent
         // Both sides at the same control level (Codex 11-28): every controller, and the evaluator itself, counts as
         // its own address AND as the root it resolves to through walkable ERC-6551 accounts. A Safe owner or module
