@@ -358,12 +358,15 @@ contract ControlEpochResolverV1_2 is IControlEpoch, IERC165 {
         return (out, true);
     }
 
-    /// @dev rootOf without reverting: false when the walk is too deep or a token's ownerOf fails.
+    /// @dev rootOf without reverting: false when the walk is too deep, a token's ownerOf fails, or the path ends at an
+    /// ERC-6551-shaped account that can't be walked.
     function _tryRoot(address account) internal view returns (bool ok, address root) {
         root = account;
         for (uint256 depth;;) {
             (bool isAccount, address t, uint256 id) = _accountToken(root);
-            if (!isAccount) return (true, root);
+            // an ERC-6551-shaped account this resolver can't walk (another chain, an unlisted implementation) hides
+            // its holder: never treat it as a resolved root (Codex 11-28, round 4)
+            if (!isAccount) return (!_accountShaped(root), root);
             if (++depth > MAX_DEPTH) return (false, address(0));
             try IERC721(t).ownerOf(id) returns (address o) {
                 root = o;

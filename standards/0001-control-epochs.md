@@ -184,7 +184,7 @@ A work record (receipt, validation, review) about a token-controlled agent MUST:
   Under v1.2, both sides are compared at the same control level: every controller and the evaluator itself count as
   their own address and as the root each resolves to through walkable ERC-6551 accounts, so a Safe owner or module that
   is a token-bound account is caught whether the evaluator names the account or its holder. A path that can't be
-  resolved is never called independent.
+  resolved, including one that ends at an ERC-6551 account the resolver can't walk, is never called independent.
 - record a given work digest at most once per agent.
 
 Readers SHOULD report the record earned under the current fingerprint separately from the record inherited from

@@ -298,4 +298,18 @@ contract SafeControlFork is Test {
         assertFalse(v12.independent(holder, address(token), 1), "nor is the holder of the module's NFT");
         assertTrue(v12.independent(address(0x1D1E), address(token), 1), "an unrelated evaluator still is");
     }
+
+    /// Codex 11-28 (round 4, P2): a Safe module that is an ERC-6551 account this resolver can't walk (here an unlisted
+    /// implementation) hides its holder, so independence fails closed for everyone.
+    function test_v1_2_opaqueAccountModule_failsClosed() public {
+        if (block.chainid != 4663) return;
+        address holder = address(0x7B0E);
+        token.mint(holder, 12);
+        address opaque = IRegistry6551(0x000000006551c19487814612e58FE06813775758).createAccount(
+            address(new NoGettersSingleton()), bytes32(0), block.chainid, address(token), 12);
+        assertEq(v12.rootOf(opaque), opaque, "not walkable: rootOf stops at the account");
+        vm.prank(address(SAFE)); SAFE.enableModule(opaque);
+        assertFalse(v12.independent(holder, address(token), 1), "the hidden holder is never independent");
+        assertFalse(v12.independent(address(0x1D1E), address(token), 1), "nor is anyone, while a controller is opaque");
+    }
 }
