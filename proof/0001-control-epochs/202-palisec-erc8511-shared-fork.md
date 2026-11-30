@@ -56,8 +56,8 @@ Palisec's policy schema 1.7 adds `control_binding {resolver, token, token_id, fi
   until a wallet that controls the current root publishes the policy again with the current fingerprint;
 - a change queued in the loosening delay records the fingerprints it was checked against and is cancelled if it comes due in another epoch.
 
-On case 5, what this run shows is narrower: a Safe configuration change (an enabled module, a rotated owner) changes the control
-fingerprint, so grants made before it are refused. Separately, Palisec's co-signer refuses to sign a call from the account to itself that
+What this run shows about Safe configuration changes is narrower: in cases 3 and 6 a rotated owner or an enabled module changes the
+control fingerprint, so grants made before it are refused. Separately, Palisec's co-signer refuses to sign a call from the account to itself that
 enables or disables a module, sets a guard, module guard or fallback handler, or changes owners or the threshold (`PS_SAFE_001`), unless the
 policy lists that kind; this is covered by Palisec's engine tests, not by this fork run. The co-signer's scope is the transactions it is
 asked to sign. It does not revoke allowances, operator approvals or modules that already exist, and it does not guard transfers that do not
