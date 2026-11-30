@@ -15,7 +15,7 @@ approvals, sessions and keys, holder-mandate rights) are bound to the fingerprin
   block); the test logs the pinned Robinhood Chain block instead.
 - Resolvers: Standard No. 1 v1.2 **A** `0x7b9F2Ef16eAEa276eE9f2884A22A1b33A470c959` (AccountV3) and **B** `0x72f131f6dBF783e8ff002D4a27Db15f6a9133f28`
   (AccountV3 + IndenturedAccount), as deployed; this repository at commit `9993e58867d7284b0b289aae3496f1db166bec1e` (main when the run was made).
-- Test: `contracts/test/SharedFork.t.sol` in github.com/palisec/palisec at commit `8e1e00f1d1c9d79a402cce127dbd260764bd9568`, Foundry 1.8.5.
+- Test: `contracts/test/SharedFork.t.sol` in github.com/palisec/palisec at commit `57dfc588e270cb4df177f40607a344f4029d517d`, Foundry 1.8.5.
 - JazzCats Genesis `0xB3D33Af2cE8cE0792942B487E2213ac665DD83E2`, Cat #1 and its AccountV3 account `0x1479bE07E26976Fd712db34f7Bc1B8Ac523f806e`.
 - Palisec demo Safes (threshold 2, Palisec co-signer `0x628FdA166280b9E2C5E5FBD89fDDDaCe626d8ec7` as an owner): `0x9aEC761B2F0FdA08C683e8388478C9A2F7C9170c`
   and `0x42ed29379374567c3b540cC8f1C01E4FaE422522`.
