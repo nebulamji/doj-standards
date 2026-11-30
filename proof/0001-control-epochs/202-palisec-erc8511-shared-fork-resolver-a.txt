@@ -1,0 +1,27 @@
+Ran 5 tests for test/SharedFork.t.sol:SharedForkV12ATest
+[PASS] test_fork_case1_catSold_limitsStay_grantsRefused() (gas: 1654646)
+Logs:
+  case 1 fork block (Robinhood Chain) 126561700
+  0xf3aa664a7aa62bbe6f5c0d93358c58b785e12888fe68ce160b7e9af4da5eab27
+  0xd5af70f46699eb8e16952ca664d88ae8f3ce12edb829c1bd22baac74e247d5b3
+
+[PASS] test_fork_case3_safeRoot_rotatesSigners() (gas: 1400300)
+Logs:
+  0x41ab4a9cdd5f6535121771e13ef918740caaf8d5aab32b263e0b70f880c2319f
+  0x6863b0b068ebeba158f820c42bf687034bc056d38941660fc95abc50c0598cd5
+
+[PASS] test_fork_case4_eip7702Holder_redelegated() (gas: 725828)
+Logs:
+  0x1d67214a36dc7398fc7c77988f31d10babdcd8cf28783b9dec88c974b432dd0e
+  0x1d377edef4744c2c526df623cb5acc613c5c7eca8247bccdbe0f8dc6c21ca5d9
+
+[PASS] test_fork_case5_standingAuthorityAtSale() (gas: 2321206)
+[PASS] test_fork_case6_moduleEnabled_grantsRefused() (gas: 860469)
+Logs:
+  case 6 fork block (Robinhood Chain) 126561700
+  0x41ab4a9cdd5f6535121771e13ef918740caaf8d5aab32b263e0b70f880c2319f
+  0xd72593f4669749c2bd760a2fa4b42aea87cf97d71a0e50d08ba980e8c302adef
+
+Suite result: ok. 5 passed; 0 failed; 0 skipped; finished in 15.96s (44.71s CPU time)
+
+Ran 1 test suite in 15.99s (15.96s CPU time): 5 tests passed, 0 failed, 0 skipped (5 total tests)
