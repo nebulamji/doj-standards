@@ -10,6 +10,10 @@ Each standard ships with a reference implementation, an executable test suite an
 
 Read online: <https://departmentofjazz.pages.dev/standards/>
 
+## Research proposals
+
+[What survives the sale? Post-quantum authority for a JazzCat](proposals/post-quantum-ascension.md) — an Ascension research proposal, with a reproducible offline signature check. Not an adopted standard or a live migration.
+
 ## Standard No. 1: Control Epochs
 
 An agent's permissions must die when control of it changes, **even when the agent's own token never moves**.
